@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "org.hp.hpjlib.mixin.emi",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "RecipeScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
