@@ -1,6 +1,7 @@
 package org.hp.hpjlib.jei.widget;
 
 import mezz.jei.api.gui.ingredient.IRecipeSlotDrawable;
+import mezz.jei.api.gui.placement.IPlaceable;
 import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
 import org.hp.hpjlib.layout.JeiLayout;
 
@@ -40,6 +41,8 @@ public final class ScrollGridHelper {
         if (slots == null || slots.isEmpty() || columns <= 0 || visibleRows <= 0) {
             return;
         }
-        builder.addScrollGridWidget(slots, columns, visibleRows).setPosition(gridX, gridY);
+        // 通过父接口 IPlaceable 调用 setPosition，避免新版 IScrollGridWidget 协变返回重载在旧版 JEI 上触发 NoSuchMethodError。
+        IPlaceable<?> scrollGrid = builder.addScrollGridWidget(slots, columns, visibleRows);
+        scrollGrid.setPosition(gridX, gridY);
     }
 }
