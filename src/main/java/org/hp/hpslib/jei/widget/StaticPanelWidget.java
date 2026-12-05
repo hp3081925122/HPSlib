@@ -1,9 +1,9 @@
-package org.hp.hpjlib.jei.widget;
+package org.hp.hpslib.jei.widget;
 
 import mezz.jei.api.gui.widgets.IRecipeWidget;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenPosition;
-import org.hp.hpjlib.render.PanelRenderer;
+import org.hp.hpslib.render.PanelRenderer;
 
 // 固定尺寸背景面板控件，用于在 createRecipeExtras 中与滚动网格保持同一次缓存布局尺寸。
 public final class StaticPanelWidget implements IRecipeWidget {
