@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 // 通用 JEI 可滚动槽位面板控件（适配 JEI 30+：getScreenRectangle 与 slot.draw(g, hovered)）。
 public final class ScrollableSlotPanelWidget implements ISlottedRecipeWidget, IJeiInputHandler {
     private static final int SLOT_SIZE = 18;
+    private static volatile boolean slotDrawWithHoverSupported = true;
 
     private final int x;
     private final int y;
@@ -262,7 +263,7 @@ public final class ScrollableSlotPanelWidget implements ISlottedRecipeWidget, IJ
             IRecipeSlotDrawable slot = fixedSlots.get(index);
             SlotPlacement placement = fixedPlacements.get(index);
             slot.setPosition(placement.x(), placement.y());
-            slot.draw(guiGraphics, slot.isMouseOver(mouseX, mouseY));
+            drawSlot(slot, guiGraphics, slot.isMouseOver(mouseX, mouseY));
         }
     }
 
@@ -281,7 +282,23 @@ public final class ScrollableSlotPanelWidget implements ISlottedRecipeWidget, IJ
                 continue;
             }
             boolean hovered = insideViewport && slot.isMouseOver(mouseX, adjustedMouseY);
-            slot.draw(guiGraphics, hovered);
+            drawSlot(slot, guiGraphics, hovered);
+        }
+    }
+
+    // 优先使用 JEI 29.12+/30.1+ 的双参 draw(g, hovered)，在更旧版本（29.5~29.6、30.0）自动回退单参绘制。
+    private static void drawSlot(IRecipeSlotDrawable slot, GuiGraphicsExtractor guiGraphics, boolean hovered) {
+        if (slotDrawWithHoverSupported) {
+            try {
+                slot.draw(guiGraphics, hovered);
+                return;
+            } catch (NoSuchMethodError ignored) {
+                slotDrawWithHoverSupported = false;
+            }
+        }
+        slot.draw(guiGraphics);
+        if (hovered) {
+            slot.drawHoverOverlays(guiGraphics);
         }
     }
 
