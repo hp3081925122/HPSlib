@@ -71,10 +71,16 @@ neoForge {
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
+// 定义仅限本库自身开发运行期的非传递依赖配置，避免泄漏给下游附属工程。
+configurations {
+    localRuntime
+    runtimeClasspath.extendsFrom localRuntime
+}
+
 dependencies {
     implementation "net.neoforged:neoforge:${project.neo_version}"
 
-    // JEI 编译依赖完整模块（供库内统一封装内部接口），运行时仅在开发环境注入。
+    // JEI 编译依赖完整模块（供库内统一封装内部接口），运行时仅在本库开发环境注入。
     compileOnly "mezz.jei:jei-${project.minecraft_version}-common-api:${project.jei_version}"
     compileOnly "mezz.jei:jei-${project.minecraft_version}-neoforge-api:${project.jei_version}"
     compileOnly "mezz.jei:jei-${project.minecraft_version}-common:${project.jei_version}"
@@ -82,7 +88,7 @@ dependencies {
     compileOnly "mezz.jei:jei-${project.minecraft_version}-lib:${project.jei_version}"
     compileOnly "mezz.jei:jei-${project.minecraft_version}-neoforge:${project.jei_version}"
     compileOnly "net.mezzdev.config:mezz_config-${project.minecraft_version}-config-api:${project.mezz_config_version}"
-    runtimeOnly "mezz.jei:jei-${project.minecraft_version}-neoforge:${project.jei_version}"
+    localRuntime "mezz.jei:jei-${project.minecraft_version}-neoforge:${project.jei_version}"
 }
 
 tasks.withType(ProcessResources).configureEach {
