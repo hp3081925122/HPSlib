@@ -1,4 +1,4 @@
-package org.hp.hpjlib.jei.runtime;
+package org.hp.hpslib.jei.runtime;
 
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.recipe.advanced.ISimpleRecipeManagerPlugin;

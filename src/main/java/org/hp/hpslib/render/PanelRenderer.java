@@ -1,4 +1,4 @@
-package org.hp.hpjlib.render;
+package org.hp.hpslib.render;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 

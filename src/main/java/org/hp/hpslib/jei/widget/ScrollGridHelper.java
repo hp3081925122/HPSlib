@@ -1,9 +1,9 @@
-package org.hp.hpjlib.jei.widget;
+package org.hp.hpslib.jei.widget;
 
 import mezz.jei.api.gui.ingredient.IRecipeSlotDrawable;
 import mezz.jei.api.gui.placement.IPlaceable;
 import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
-import org.hp.hpjlib.layout.JeiLayout;
+import org.hp.hpslib.layout.JeiLayout;
 
 import java.util.List;
 

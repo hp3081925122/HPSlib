@@ -1,4 +1,4 @@
-package org.hp.hpjlib.jei.widget;
+package org.hp.hpslib.jei.widget;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import mezz.jei.api.gui.ingredient.IRecipeSlotDrawable;
@@ -11,8 +11,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenPosition;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.util.Mth;
-import org.hp.hpjlib.render.JeiScrollbarAssets;
-import org.hp.hpjlib.render.PanelRenderer;
+import org.hp.hpslib.render.JeiScrollbarAssets;
+import org.hp.hpslib.render.PanelRenderer;
 import org.joml.Matrix3x2fStack;
 
 import java.util.ArrayList;
