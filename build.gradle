@@ -75,23 +75,29 @@ neoForge {
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
+// 定义仅限本库自身开发运行期的非传递依赖配置，避免泄漏给下游附属工程。
+configurations {
+    localRuntime
+    runtimeClasspath.extendsFrom localRuntime
+}
+
 dependencies {
-    // JEI 编译依赖完整包（供库内统一封装内部接口），运行时仅在开发环境注入。
+    // JEI 编译依赖完整包（供库内统一封装内部接口），运行时仅在本库开发环境注入。
     compileOnly "mezz.jei:jei-${project.minecraft_version}-neoforge-api:${project.jei_version}"
     compileOnly "mezz.jei:jei-${project.minecraft_version}-neoforge:${project.jei_version}"
-    runtimeOnly "mezz.jei:jei-${project.minecraft_version}-neoforge:${project.jei_version}"
+    localRuntime "mezz.jei:jei-${project.minecraft_version}-neoforge:${project.jei_version}"
 
-    // EMI 可选兼容，仅编译与开发运行期引入，不写入 neoforge.mods.toml 依赖表。
+    // EMI 可选兼容，仅编译与本库开发运行期引入，不写入 neoforge.mods.toml 也不传递给下游附属。
     compileOnly "dev.emi:emi-neoforge:${project.emi_version}:api"
     compileOnly "dev.emi:emi-neoforge:${project.emi_version}"
-    runtimeOnly "dev.emi:emi-neoforge:${project.emi_version}"
+    localRuntime "dev.emi:emi-neoforge:${project.emi_version}"
 
-    // 保留模板内置的辅助开发依赖。
+    // 保留模板内置的辅助开发依赖（仅限本库本地运行，不传递给下游附属）。
     // Just Enough Characters 为客户端专用模组，runServer 时自动排除以避免专用服务端加载失败。
     if (!gradle.startParameter.taskNames.any { it.toLowerCase().contains('server') }) {
-        runtimeOnly "curse.maven:just-enough-characters-250702:8117474"
+        localRuntime "curse.maven:just-enough-characters-250702:8117474"
     }
-    runtimeOnly "curse.maven:jade-324717:8591319"
+    localRuntime "curse.maven:jade-324717:8591319"
 }
 
 tasks.withType(ProcessResources).configureEach {
