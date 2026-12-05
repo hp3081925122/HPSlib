@@ -1,16 +1,22 @@
 package org.hp.hpjlib.render;
 
+import mezz.jei.api.gui.drawable.IScalableDrawable;
 import mezz.jei.common.Internal;
-import mezz.jei.common.gui.elements.ScalableDrawable;
 import mezz.jei.common.gui.textures.Textures;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.util.Mth;
 
-// 统一封装 JEI 原生滚动条纹理获取与绘制，屏蔽不同版本 JEI 内部绘制类变更。
+import java.lang.reflect.Method;
+
+// 统一封装 JEI 原生滚动条纹理获取与绘制，通过公开接口 IScalableDrawable 屏蔽内部绘制类变更。
 public final class JeiScrollbarAssets {
     public static final int SCROLLBAR_WIDTH = 14;
     public static final int SCROLLBAR_EXTRA_WIDTH = 16;
     public static final int MIN_MARKER_HEIGHT = 14;
+
+    private static volatile boolean textureMethodsResolved;
+    private static volatile Method scrollbarBackgroundGetter;
+    private static volatile Method scrollbarMarkerGetter;
 
     private JeiScrollbarAssets() {
     }
@@ -20,13 +26,10 @@ public final class JeiScrollbarAssets {
         if (width <= 0 || height <= 0) {
             return;
         }
-        try {
-            Textures textures = Internal.getTextures();
-            ScalableDrawable background = textures.getScrollbarBackground();
+        IScalableDrawable background = resolveScrollbarDrawable(false);
+        if (background != null) {
             background.draw(guiGraphics, x, y, width, height);
             return;
-        } catch (LinkageError | RuntimeException ignored) {
-            // JEI 未就绪或内部纹理方法变化时降级绘制，避免崩溃。
         }
         guiGraphics.fill(x, y, x + width, y + height, 0xFF8B8B8B);
         guiGraphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, 0xFFB5B5B5);
@@ -37,13 +40,10 @@ public final class JeiScrollbarAssets {
         if (width <= 0 || height <= 0) {
             return;
         }
-        try {
-            Textures textures = Internal.getTextures();
-            ScalableDrawable marker = textures.getScrollbarMarker();
+        IScalableDrawable marker = resolveScrollbarDrawable(true);
+        if (marker != null) {
             marker.draw(guiGraphics, x, y, width, height);
             return;
-        } catch (LinkageError | RuntimeException ignored) {
-            // JEI 未就绪或内部纹理方法变化时降级绘制，避免崩溃。
         }
         guiGraphics.fill(x, y, x + width, y + height, 0xFF555555);
         guiGraphics.fill(x, y, x + width - 1, y + height - 1, 0xFFE0E0E0);
@@ -67,5 +67,31 @@ public final class JeiScrollbarAssets {
     public static int computeThumbY(int trackY, int trackHeight, int thumbHeight, float scrollRatio) {
         int totalSpace = Math.max(0, trackHeight - 2 - thumbHeight);
         return trackY + 1 + Math.round(totalSpace * Mth.clamp(scrollRatio, 0.0F, 1.0F));
+    }
+
+    // 一次性缓存 Textures 上的滚动条获取方法，避免直接绑定内部返回值类型。
+    private static IScalableDrawable resolveScrollbarDrawable(boolean marker) {
+        try {
+            Textures textures = Internal.getTextures();
+            if (textures == null) {
+                return null;
+            }
+            if (!textureMethodsResolved) {
+                scrollbarBackgroundGetter = textures.getClass().getMethod("getScrollbarBackground");
+                scrollbarMarkerGetter = textures.getClass().getMethod("getScrollbarMarker");
+                textureMethodsResolved = true;
+            }
+            Method getter = marker ? scrollbarMarkerGetter : scrollbarBackgroundGetter;
+            if (getter == null) {
+                return null;
+            }
+            Object result = getter.invoke(textures);
+            if (result instanceof IScalableDrawable scalable) {
+                return scalable;
+            }
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+            // JEI 未就绪或内部纹理方法变化时降级绘制，避免崩溃。
+        }
+        return null;
     }
 }
