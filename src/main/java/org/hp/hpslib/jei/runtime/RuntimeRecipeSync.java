@@ -1,9 +1,9 @@
-package org.hp.hpjlib.jei.runtime;
+package org.hp.hpslib.jei.runtime;
 
 import mezz.jei.api.recipe.IRecipeManager;
 import mezz.jei.api.runtime.IJeiRuntime;
-import org.hp.hpjlib.Hpjlib;
-import org.hp.hpjlib.jei.compat.JeiRecipeKey;
+import org.hp.hpslib.Hpslib;
+import org.hp.hpslib.jei.compat.JeiRecipeKey;
 
 import java.util.Collection;
 import java.util.List;
@@ -56,7 +56,7 @@ public final class RuntimeRecipeSync<T> {
         }
         IRecipeManager recipeManager = runtime.getRecipeManager();
         if (recipeManager.getRecipeType(recipeKey.id()).isEmpty()) {
-            Hpjlib.LOGGER.error("JEI recipe category {} is not registered, skipping runtime recipe refresh", recipeKey.id());
+            Hpslib.LOGGER.error("JEI recipe category {} is not registered, skipping runtime recipe refresh", recipeKey.id());
             return false;
         }
         if (!registeredRecipes.isEmpty()) {

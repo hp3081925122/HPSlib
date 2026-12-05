@@ -1,4 +1,4 @@
-// 当前文件面向 Minecraft 26.1.2 NeoForge，构建独立前置库 HPJlib。
+// 当前文件面向 Minecraft 26.1.2 NeoForge，构建独立前置库 HPSlib。
 plugins {
     id 'java-library'
     id 'maven-publish'
@@ -111,7 +111,6 @@ tasks.withType(ProcessResources).configureEach {
             neo_version            : project.neo_version,
             neo_version_range      : project.neo_version_range,
             loader_version_range   : project.loader_version_range,
-            jei_version_range      : project.jei_version_range,
             mod_id                 : project.mod_id,
             mod_name               : project.mod_name,
             mod_license            : project.mod_license,
