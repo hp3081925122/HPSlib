@@ -88,26 +88,32 @@ mixin {
     add sourceSets.main, "${project.mod_id}.refmap.json"
 }
 
+// 定义仅限本库自身开发运行期的非传递依赖配置，避免泄漏给下游附属工程。
+configurations {
+    localRuntime
+    runtimeClasspath.extendsFrom localRuntime
+}
+
 dependencies {
     minecraft "net.minecraftforge:forge:${project.minecraft_version}-${project.forge_version}"
 
-    // JEI 编译依赖完整包（供库内统一封装内部接口），运行时仅在开发环境注入。
+    // JEI 编译依赖完整包（供库内统一封装内部接口），运行时仅在本库开发环境注入。
     compileOnly fg.deobf("mezz.jei:jei-${project.minecraft_version}-common:${project.jei_version}")
     compileOnly fg.deobf("mezz.jei:jei-${project.minecraft_version}-common-api:${project.jei_version}")
     compileOnly fg.deobf("mezz.jei:jei-${project.minecraft_version}-forge-api:${project.jei_version}")
-    runtimeOnly fg.deobf("mezz.jei:jei-${project.minecraft_version}-forge:${project.jei_version}")
+    localRuntime fg.deobf("mezz.jei:jei-${project.minecraft_version}-forge:${project.jei_version}")
 
-    // EMI 可选兼容，仅编译与开发运行期引入，不写入 mods.toml。
+    // EMI 可选兼容，仅编译与本库开发运行期引入，不写入 mods.toml 也不传递给下游附属。
     compileOnly fg.deobf("dev.emi:emi-forge:${project.emi_version}:api")
     compileOnly fg.deobf("dev.emi:emi-forge:${project.emi_version}")
-    runtimeOnly fg.deobf("dev.emi:emi-forge:${project.emi_version}")
+    localRuntime fg.deobf("dev.emi:emi-forge:${project.emi_version}")
 
-    // 保留模板内置的辅助开发依赖。
+    // 保留模板内置的辅助开发依赖（仅限本库本地运行，不传递给下游附属）。
     // Just Enough Characters 为客户端专用模组，runServer 时自动排除以避免专用服务端加载失败。
     if (!gradle.startParameter.taskNames.any { it.toLowerCase().contains('server') }) {
-        runtimeOnly fg.deobf("curse.maven:just-enough-characters-250702:8771525")
+        localRuntime fg.deobf("curse.maven:just-enough-characters-250702:8771525")
     }
-    runtimeOnly fg.deobf("curse.maven:jade-324717:8479276")
+    localRuntime fg.deobf("curse.maven:jade-324717:8479276")
 
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 }
