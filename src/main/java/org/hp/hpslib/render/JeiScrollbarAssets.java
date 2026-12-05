@@ -1,4 +1,4 @@
-package org.hp.hpjlib.render;
+package org.hp.hpslib.render;
 
 import mezz.jei.api.gui.drawable.IScalableDrawable;
 import mezz.jei.common.Internal;

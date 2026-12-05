@@ -1,4 +1,4 @@
-package org.hp.hpjlib.layout;
+package org.hp.hpslib.layout;
 
 import mezz.jei.common.Internal;
 import mezz.jei.common.config.IClientConfig;

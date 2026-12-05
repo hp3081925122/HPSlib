@@ -4,7 +4,7 @@ license="${mod_license}"
 displayTest="IGNORE_SERVER_VERSION"
 
 [[mixins]]
-config="hpjlib.emi.mixins.json"
+config="hpslib.emi.mixins.json"
 requiredMods=["emi"]
 
 [[mods]]
@@ -27,10 +27,3 @@ type="required"
 versionRange="${minecraft_version_range}"
 ordering="NONE"
 side="BOTH"
-
-[[dependencies.${mod_id}]]
-modId="jei"
-type="required"
-versionRange="${jei_version_range}"
-ordering="AFTER"
-side="CLIENT"

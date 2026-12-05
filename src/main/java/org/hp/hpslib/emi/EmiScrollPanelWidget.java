@@ -1,4 +1,4 @@
-package org.hp.hpjlib.emi;
+package org.hp.hpslib.emi;
 
 import dev.emi.emi.api.recipe.EmiRecipe;
 import dev.emi.emi.api.widget.Bounds;
@@ -10,8 +10,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
-import org.hp.hpjlib.render.JeiScrollbarAssets;
-import org.hp.hpjlib.render.PanelRenderer;
+import org.hp.hpslib.render.JeiScrollbarAssets;
+import org.hp.hpslib.render.PanelRenderer;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
@@ -143,7 +143,7 @@ public class EmiScrollPanelWidget extends Widget implements EmiScrollableWidget 
     }
 
     @Override
-    public boolean hpjlib$mouseScrolled(int mouseX, int mouseY, double amount) {
+    public boolean hpslib$mouseScrolled(int mouseX, int mouseY, double amount) {
         if (!getBounds().contains(mouseX, mouseY) || getMaxScroll() <= 0) {
             return false;
         }
@@ -153,7 +153,7 @@ public class EmiScrollPanelWidget extends Widget implements EmiScrollableWidget 
     }
 
     @Override
-    public boolean hpjlib$mouseDragged(int mouseX, int mouseY, int button, double dragX, double dragY) {
+    public boolean hpslib$mouseDragged(int mouseX, int mouseY, int button, double dragX, double dragY) {
         if (!draggingScrollbar || button != 0) {
             return false;
         }
@@ -162,7 +162,7 @@ public class EmiScrollPanelWidget extends Widget implements EmiScrollableWidget 
     }
 
     @Override
-    public boolean hpjlib$mouseReleased(int mouseX, int mouseY, int button) {
+    public boolean hpslib$mouseReleased(int mouseX, int mouseY, int button) {
         if (!draggingScrollbar || button != 0) {
             return false;
         }

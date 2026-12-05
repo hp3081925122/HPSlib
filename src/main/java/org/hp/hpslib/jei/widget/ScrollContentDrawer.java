@@ -1,4 +1,4 @@
-package org.hp.hpjlib.jei.widget;
+package org.hp.hpslib.jei.widget;
 
 import net.minecraft.client.gui.GuiGraphics;
 

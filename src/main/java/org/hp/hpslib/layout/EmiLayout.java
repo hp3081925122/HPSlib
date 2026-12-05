@@ -1,4 +1,4 @@
-package org.hp.hpjlib.layout;
+package org.hp.hpslib.layout;
 
 import dev.emi.emi.config.EmiConfig;
 import dev.emi.emi.config.SidebarSide;

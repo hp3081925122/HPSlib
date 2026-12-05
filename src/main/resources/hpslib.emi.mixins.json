@@ -1,7 +1,7 @@
 {
   "required": false,
   "minVersion": "0.8",
-  "package": "org.hp.hpjlib.mixin.emi",
+  "package": "org.hp.hpslib.mixin.emi",
   "compatibilityLevel": "JAVA_21",
   "client": [
     "RecipeScreenMixin"

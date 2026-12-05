@@ -1,4 +1,4 @@
-package org.hp.hpjlib.jei.widget;
+package org.hp.hpslib.jei.widget;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -15,8 +15,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenPosition;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.util.Mth;
-import org.hp.hpjlib.render.JeiScrollbarAssets;
-import org.hp.hpjlib.render.PanelRenderer;
+import org.hp.hpslib.render.JeiScrollbarAssets;
+import org.hp.hpslib.render.PanelRenderer;
 
 import java.util.ArrayList;
 import java.util.List;

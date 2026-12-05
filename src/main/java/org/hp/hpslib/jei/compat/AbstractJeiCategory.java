@@ -1,4 +1,4 @@
-package org.hp.hpjlib.jei.compat;
+package org.hp.hpslib.jei.compat;
 
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.recipe.RecipeType;

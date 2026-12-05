@@ -1,4 +1,4 @@
-package org.hp.hpjlib.emi;
+package org.hp.hpslib.emi;
 
 import dev.emi.emi.api.stack.EmiIngredient;
 import net.minecraft.network.chat.Component;
