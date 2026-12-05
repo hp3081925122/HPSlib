@@ -15,14 +15,17 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenPosition;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.util.Mth;
+import org.hp.hpslib.render.HpslibUiTheme;
 import org.hp.hpslib.render.JeiScrollbarAssets;
 import org.hp.hpslib.render.PanelRenderer;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 // 通用 JEI 可滚动槽位面板控件，完整封装裁剪、滚动条交互、槽位同步及 JEI 跨版本接口差异。
 public final class ScrollableSlotPanelWidget implements ISlottedRecipeWidget, IJeiInputHandler {
@@ -46,6 +49,7 @@ public final class ScrollableSlotPanelWidget implements ISlottedRecipeWidget, IJ
     private final List<SlotPlacement> scrollPlacements;
     private final Consumer<GuiGraphics> fixedContentDrawer;
     private final ScrollContentDrawer scrollContentDrawer;
+    private final Supplier<HpslibUiTheme.PanelTheme> themeSupplier;
 
     private final ScreenPosition position;
     private final ScreenRectangle area;
@@ -76,6 +80,7 @@ public final class ScrollableSlotPanelWidget implements ISlottedRecipeWidget, IJ
         this.scrollPlacements = List.copyOf(builder.scrollPlacements);
         this.fixedContentDrawer = builder.fixedContentDrawer;
         this.scrollContentDrawer = builder.scrollContentDrawer;
+        this.themeSupplier = builder.themeSupplier != null ? builder.themeSupplier : HpslibUiTheme::current;
 
         this.position = new ScreenPosition(this.x, this.y);
         this.area = new ScreenRectangle(this.x, this.y, this.width, this.height);
@@ -122,8 +127,9 @@ public final class ScrollableSlotPanelWidget implements ISlottedRecipeWidget, IJ
 
     @Override
     public void drawWidget(GuiGraphics guiGraphics, double mouseX, double mouseY) {
+        HpslibUiTheme.PanelTheme theme = themeSupplier.get();
         if (drawPanelBackground) {
-            PanelRenderer.drawPanel(guiGraphics, viewportX, viewportY, viewportWidth, viewportHeight);
+            PanelRenderer.drawPanel(guiGraphics, viewportX, viewportY, viewportWidth, viewportHeight, theme);
         }
         if (fixedContentDrawer != null) {
             fixedContentDrawer.accept(guiGraphics);
@@ -135,11 +141,12 @@ public final class ScrollableSlotPanelWidget implements ISlottedRecipeWidget, IJ
                 scrollbarArea.left(),
                 scrollbarArea.top(),
                 scrollbarArea.width(),
-                scrollbarArea.height()
+                scrollbarArea.height(),
+                theme
         );
         if (alwaysShowScrollbarThumb || getHiddenAmount() > 0) {
             ScreenRectangle thumb = getScrollbarThumbArea();
-            JeiScrollbarAssets.drawScrollbarThumb(guiGraphics, thumb.left(), thumb.top(), thumb.width(), thumb.height());
+            JeiScrollbarAssets.drawScrollbarThumb(guiGraphics, thumb.left(), thumb.top(), thumb.width(), thumb.height(), theme);
         }
 
         PoseStack poseStack = guiGraphics.pose();
@@ -345,6 +352,7 @@ public final class ScrollableSlotPanelWidget implements ISlottedRecipeWidget, IJ
         private List<SlotPlacement> scrollPlacements = new ArrayList<>();
         private Consumer<GuiGraphics> fixedContentDrawer;
         private ScrollContentDrawer scrollContentDrawer;
+        private Supplier<HpslibUiTheme.PanelTheme> themeSupplier = HpslibUiTheme::current;
 
         private Builder(int x, int y, int width, int height) {
             this.x = x;
@@ -414,6 +422,12 @@ public final class ScrollableSlotPanelWidget implements ISlottedRecipeWidget, IJ
         // 设置滚动区自定义内容绘制逻辑，绘制在裁剪和滚动平移之内、滚动槽位之前。
         public Builder contentDrawer(ScrollContentDrawer scrollContentDrawer) {
             this.scrollContentDrawer = scrollContentDrawer;
+            return this;
+        }
+
+        // 设置外观主题提供器，未指定时自动跟随 HPSlib 全局外观主题。
+        public Builder theme(@Nullable Supplier<HpslibUiTheme.PanelTheme> themeSupplier) {
+            this.themeSupplier = themeSupplier != null ? themeSupplier : HpslibUiTheme::current;
             return this;
         }
 

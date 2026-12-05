@@ -5,50 +5,125 @@ import mezz.jei.common.gui.elements.DrawableNineSliceTexture;
 import mezz.jei.common.gui.textures.Textures;
 import mezz.jei.common.util.ImmutableRect2i;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import org.hp.hpslib.Hpslib;
+import org.jetbrains.annotations.Nullable;
 
-// 统一封装 JEI 原生滚动条纹理获取与绘制，屏蔽不同版本 JEI 内部绘制类变更。
+// 统一封装滚动条纹理获取与绘制：支持 JEI 原生材质（自动跟随 JEI 材质包）、资源包可替换九宫格贴图与自定义 ARGB 颜色。
 public final class JeiScrollbarAssets {
     public static final int SCROLLBAR_WIDTH = 14;
     public static final int SCROLLBAR_EXTRA_WIDTH = 16;
     public static final int MIN_MARKER_HEIGHT = 14;
 
+    @SuppressWarnings("removal")
+    private static final ResourceLocation BUILTIN_TRACK_TEXTURE =
+            new ResourceLocation(Hpslib.MOD_ID, "textures/gui/scrollbar_track.png");
+    @SuppressWarnings("removal")
+    private static final ResourceLocation BUILTIN_THUMB_TEXTURE =
+            new ResourceLocation(Hpslib.MOD_ID, "textures/gui/scrollbar_thumb.png");
+
     private JeiScrollbarAssets() {
     }
 
-    // 绘制 JEI 原生滚动条背景轨道，若运行环境异常则自动回退到标准灰框。
+    // 使用全局外观主题绘制滚动条背景轨道（向后兼容旧签名）。
     public static void drawScrollbarTrack(GuiGraphics guiGraphics, int x, int y, int width, int height) {
-        if (width <= 0 || height <= 0) {
-            return;
-        }
-        try {
-            Textures textures = Internal.getTextures();
-            DrawableNineSliceTexture background = textures.getScrollbarBackground();
-            background.draw(guiGraphics, new ImmutableRect2i(x, y, width, height));
-            return;
-        } catch (LinkageError | RuntimeException ignored) {
-            // JEI 未就绪或内部纹理方法变化时降级绘制，避免崩溃。
-        }
-        guiGraphics.fill(x, y, x + width, y + height, 0xFF8B8B8B);
-        guiGraphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, 0xFFB5B5B5);
+        drawScrollbarTrack(guiGraphics, x, y, width, height, HpslibUiTheme.current());
     }
 
-    // 绘制 JEI 原生滚动条滑块，若运行环境异常则自动回退到标准滑块样式。
-    public static void drawScrollbarThumb(GuiGraphics guiGraphics, int x, int y, int width, int height) {
+    // 使用指定外观主题绘制滚动条背景轨道。
+    public static void drawScrollbarTrack(
+            GuiGraphics guiGraphics,
+            int x,
+            int y,
+            int width,
+            int height,
+            @Nullable HpslibUiTheme.PanelTheme theme
+    ) {
         if (width <= 0 || height <= 0) {
             return;
         }
-        try {
-            Textures textures = Internal.getTextures();
-            DrawableNineSliceTexture marker = textures.getScrollbarMarker();
-            marker.draw(guiGraphics, new ImmutableRect2i(x, y, width, height));
+        HpslibUiTheme.PanelTheme resolved = theme != null ? theme : HpslibUiTheme.current();
+        if (resolved.scrollbarMode() == HpslibUiTheme.ScrollbarMode.COLOR) {
+            drawColoredTrack(guiGraphics, x, y, width, height, resolved.scrollbarTrackColor());
             return;
-        } catch (LinkageError | RuntimeException ignored) {
-            // JEI 未就绪或内部纹理方法变化时降级绘制，避免崩溃。
         }
-        guiGraphics.fill(x, y, x + width, y + height, 0xFF555555);
-        guiGraphics.fill(x, y, x + width - 1, y + height - 1, 0xFFE0E0E0);
-        guiGraphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, 0xFFC6C6C6);
+        if (resolved.scrollbarMode() == HpslibUiTheme.ScrollbarMode.AUTO) {
+            try {
+                Textures textures = Internal.getTextures();
+                DrawableNineSliceTexture background = textures.getScrollbarBackground();
+                background.draw(guiGraphics, new ImmutableRect2i(x, y, width, height));
+                return;
+            } catch (LinkageError | RuntimeException ignored) {
+                // JEI 未就绪或内部纹理方法变化时降级为可替换贴图。
+            }
+        }
+        if (PanelRenderer.drawConfiguredTexture(
+                guiGraphics,
+                resolved.scrollbarTrackTexture(),
+                resolved.localTextureDirectory(),
+                x,
+                y,
+                width,
+                height,
+                14,
+                14,
+                2,
+                BUILTIN_TRACK_TEXTURE
+        )) {
+            return;
+        }
+        drawColoredTrack(guiGraphics, x, y, width, height, resolved.scrollbarTrackColor());
+    }
+
+    // 使用全局外观主题绘制滚动条滑块（向后兼容旧签名）。
+    public static void drawScrollbarThumb(GuiGraphics guiGraphics, int x, int y, int width, int height) {
+        drawScrollbarThumb(guiGraphics, x, y, width, height, HpslibUiTheme.current());
+    }
+
+    // 使用指定外观主题绘制滚动条滑块。
+    public static void drawScrollbarThumb(
+            GuiGraphics guiGraphics,
+            int x,
+            int y,
+            int width,
+            int height,
+            @Nullable HpslibUiTheme.PanelTheme theme
+    ) {
+        if (width <= 0 || height <= 0) {
+            return;
+        }
+        HpslibUiTheme.PanelTheme resolved = theme != null ? theme : HpslibUiTheme.current();
+        if (resolved.scrollbarMode() == HpslibUiTheme.ScrollbarMode.COLOR) {
+            drawColoredThumb(guiGraphics, x, y, width, height, resolved.scrollbarThumbColor(), resolved.scrollbarThumbBorderColor());
+            return;
+        }
+        if (resolved.scrollbarMode() == HpslibUiTheme.ScrollbarMode.AUTO) {
+            try {
+                Textures textures = Internal.getTextures();
+                DrawableNineSliceTexture marker = textures.getScrollbarMarker();
+                marker.draw(guiGraphics, new ImmutableRect2i(x, y, width, height));
+                return;
+            } catch (LinkageError | RuntimeException ignored) {
+                // JEI 未就绪或内部纹理方法变化时降级为可替换贴图。
+            }
+        }
+        if (PanelRenderer.drawConfiguredTexture(
+                guiGraphics,
+                resolved.scrollbarThumbTexture(),
+                resolved.localTextureDirectory(),
+                x,
+                y,
+                width,
+                height,
+                12,
+                14,
+                2,
+                BUILTIN_THUMB_TEXTURE
+        )) {
+            return;
+        }
+        drawColoredThumb(guiGraphics, x, y, width, height, resolved.scrollbarThumbColor(), resolved.scrollbarThumbBorderColor());
     }
 
     // 根据轨道高度、可视高度和内容总高度计算滑块像素高度。
@@ -68,5 +143,19 @@ public final class JeiScrollbarAssets {
     public static int computeThumbY(int trackY, int trackHeight, int thumbHeight, float scrollRatio) {
         int totalSpace = Math.max(0, trackHeight - 2 - thumbHeight);
         return trackY + 1 + Math.round(totalSpace * Mth.clamp(scrollRatio, 0.0F, 1.0F));
+    }
+
+    private static void drawColoredTrack(GuiGraphics guiGraphics, int x, int y, int width, int height, int trackColor) {
+        if ((trackColor >>> 24) == 0) {
+            return;
+        }
+        PanelRenderer.drawColoredPanel(guiGraphics, x, y, width, height, trackColor, 0x55000000, 0x38FFFFFF);
+    }
+
+    private static void drawColoredThumb(GuiGraphics guiGraphics, int x, int y, int width, int height, int thumbColor, int borderColor) {
+        if ((thumbColor >>> 24) == 0 && (borderColor >>> 24) == 0) {
+            return;
+        }
+        PanelRenderer.drawColoredPanel(guiGraphics, x, y, width, height, thumbColor, borderColor, 0x60000000);
     }
 }

@@ -10,12 +10,14 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import org.hp.hpslib.render.HpslibUiTheme;
 import org.hp.hpslib.render.JeiScrollbarAssets;
 import org.hp.hpslib.render.PanelRenderer;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 // 通用 EMI 滚动面板控件，统一处理 Scissor 裁剪、JEI 风格原生滚动条、拖拽与滚轮消费，并支持子类扩展自绘内容。
 public class EmiScrollPanelWidget extends Widget implements EmiScrollableWidget {
@@ -30,6 +32,7 @@ public class EmiScrollPanelWidget extends Widget implements EmiScrollableWidget 
     protected final int contentHeight;
     protected final int scrollStep;
     protected final boolean drawPanelBackground;
+    protected final Supplier<HpslibUiTheme.PanelTheme> themeSupplier;
 
     private int scrollOffset;
     private boolean draggingScrollbar;
@@ -43,7 +46,7 @@ public class EmiScrollPanelWidget extends Widget implements EmiScrollableWidget 
             int width,
             int height
     ) {
-        this(recipe, entries, x, y, width, height, computeContentHeight(entries, height), DEFAULT_SCROLL_STEP, true);
+        this(recipe, entries, x, y, width, height, computeContentHeight(entries, height), DEFAULT_SCROLL_STEP, true, HpslibUiTheme::current);
     }
 
     public EmiScrollPanelWidget(
@@ -57,6 +60,21 @@ public class EmiScrollPanelWidget extends Widget implements EmiScrollableWidget 
             int scrollStep,
             boolean drawPanelBackground
     ) {
+        this(recipe, entries, x, y, width, height, contentHeight, scrollStep, drawPanelBackground, HpslibUiTheme::current);
+    }
+
+    public EmiScrollPanelWidget(
+            @Nullable EmiRecipe recipe,
+            List<EmiScrollEntry> entries,
+            int x,
+            int y,
+            int width,
+            int height,
+            int contentHeight,
+            int scrollStep,
+            boolean drawPanelBackground,
+            @Nullable Supplier<HpslibUiTheme.PanelTheme> themeSupplier
+    ) {
         this.recipe = recipe;
         this.entries = entries == null || entries.isEmpty() ? List.of() : List.copyOf(entries);
         this.x = x;
@@ -66,6 +84,20 @@ public class EmiScrollPanelWidget extends Widget implements EmiScrollableWidget 
         this.contentHeight = Math.max(height, contentHeight);
         this.scrollStep = Math.max(1, scrollStep);
         this.drawPanelBackground = drawPanelBackground;
+        this.themeSupplier = themeSupplier != null ? themeSupplier : HpslibUiTheme::current;
+    }
+
+    // 便捷重载：自定义外观主题提供器，自动计算内容高度。
+    public EmiScrollPanelWidget(
+            @Nullable EmiRecipe recipe,
+            List<EmiScrollEntry> entries,
+            int x,
+            int y,
+            int width,
+            int height,
+            @Nullable Supplier<HpslibUiTheme.PanelTheme> themeSupplier
+    ) {
+        this(recipe, entries, x, y, width, height, computeContentHeight(entries, height), DEFAULT_SCROLL_STEP, true, themeSupplier);
     }
 
     @Override
@@ -75,8 +107,9 @@ public class EmiScrollPanelWidget extends Widget implements EmiScrollableWidget 
 
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
+        HpslibUiTheme.PanelTheme theme = themeSupplier.get();
         if (drawPanelBackground) {
-            PanelRenderer.drawPanel(guiGraphics, x, y, width, height);
+            PanelRenderer.drawPanel(guiGraphics, x, y, width, height, theme);
         }
         Matrix4f matrix = guiGraphics.pose().last().pose();
         int screenX = Math.round(matrix.m30());
@@ -226,11 +259,12 @@ public class EmiScrollPanelWidget extends Widget implements EmiScrollableWidget 
     }
 
     private void drawScrollbar(GuiGraphics guiGraphics) {
+        HpslibUiTheme.PanelTheme theme = themeSupplier.get();
         int barX = scrollbarX();
-        JeiScrollbarAssets.drawScrollbarTrack(guiGraphics, barX, y, JeiScrollbarAssets.SCROLLBAR_WIDTH, height);
+        JeiScrollbarAssets.drawScrollbarTrack(guiGraphics, barX, y, JeiScrollbarAssets.SCROLLBAR_WIDTH, height, theme);
         int thumbHeight = scrollbarThumbHeight();
         int thumbY = scrollbarThumbY();
-        JeiScrollbarAssets.drawScrollbarThumb(guiGraphics, barX + 1, thumbY, JeiScrollbarAssets.SCROLLBAR_WIDTH - 2, thumbHeight);
+        JeiScrollbarAssets.drawScrollbarThumb(guiGraphics, barX + 1, thumbY, JeiScrollbarAssets.SCROLLBAR_WIDTH - 2, thumbHeight, theme);
     }
 
     private int scrollbarX() {
