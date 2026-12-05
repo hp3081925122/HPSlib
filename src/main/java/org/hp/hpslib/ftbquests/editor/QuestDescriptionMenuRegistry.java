@@ -232,13 +232,14 @@ public final class QuestDescriptionMenuRegistry {
             synchronized (LOCK) {
                 providers = new ArrayList<>(group.providers.values());
             }
-            if (providers.isEmpty()) {
-                continue;
-            }
-            providers.sort(Comparator.comparingInt((ProviderEntry p) -> p.order).thenComparingInt(p -> p.sequence));
             List<ContextMenuItem> groupItems = new ArrayList<>();
-            for (ProviderEntry entry : providers) {
-                entry.provider.collect(parent, editor, groupItems);
+            // 自动在标准分组顶部注入原版 FTB Quests / Minecraft 自带组件（零第三方依赖），使仅安装单个轻量附属时菜单依然完整。
+            collectBuiltinItems(group.id, parent, editor, groupItems);
+            if (!providers.isEmpty()) {
+                providers.sort(Comparator.comparingInt((ProviderEntry p) -> p.order).thenComparingInt(p -> p.sequence));
+                for (ProviderEntry entry : providers) {
+                    entry.provider.collect(parent, editor, groupItems);
+                }
             }
             if (!groupItems.isEmpty()) {
                 rootItems.add(ContextMenuItem.subMenu(group.title.get(), group.icon.get(), groupItems));
@@ -251,6 +252,21 @@ public final class QuestDescriptionMenuRegistry {
 
         if (!rootItems.isEmpty()) {
             parent.getGui().openContextMenu(rootItems);
+        }
+    }
+
+    private static void collectBuiltinItems(
+            String groupId,
+            Panel parent,
+            QuestDescriptionEditorAccess editor,
+            List<ContextMenuItem> out
+    ) {
+        if (StandardGroup.NAVIGATION.id().equals(groupId)) {
+            VanillaQuestDescriptionComponents.collectNavigationItems(parent, editor, out);
+        } else if (StandardGroup.MEDIA.id().equals(groupId)) {
+            VanillaQuestDescriptionComponents.collectMediaItems(parent, editor, out);
+        } else if (StandardGroup.TEXT.id().equals(groupId)) {
+            VanillaQuestDescriptionComponents.collectTextItems(parent, editor, out);
         }
     }
 }
