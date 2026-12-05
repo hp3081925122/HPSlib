@@ -9,4 +9,4 @@ pluginManagement {
     }
 }
 
-rootProject.name = 'hpjlib'
+rootProject.name = 'hpslib'

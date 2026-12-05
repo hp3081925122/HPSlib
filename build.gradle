@@ -8,7 +8,7 @@ buildscript {
     }
 }
 
-// 当前文件面向 Minecraft 1.20.1 Forge，构建独立前置库 HPJlib。
+// 当前文件面向 Minecraft 1.20.1 Forge，构建独立前置库 HPSlib。
 plugins {
     id 'eclipse'
     id 'idea'
@@ -125,7 +125,6 @@ tasks.named('processResources', ProcessResources).configure {
             forge_version          : project.forge_version,
             forge_version_range    : project.forge_version_range,
             loader_version_range   : project.loader_version_range,
-            jei_version_range      : project.jei_version_range,
             mod_id                 : project.mod_id,
             mod_name               : project.mod_name,
             mod_license            : project.mod_license,
@@ -149,7 +148,7 @@ tasks.named('jar', Jar).configure {
                 'Implementation-Title'  : project.name,
                 'Implementation-Version': project.jar.archiveVersion,
                 'Implementation-Vendor' : project.mod_authors,
-                'MixinConfigs'          : 'hpjlib.emi.mixins.json'
+                'MixinConfigs'          : 'hpslib.emi.mixins.json'
         ])
     }
     // MixinGradle 已将 reobfJar 挂到 assemble，不在 jar 上提前 finalizedBy，避免 Composite Build 映射冲突。
