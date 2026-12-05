@@ -1,0 +1,25 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "tconstruct"
+    },
+    {
+      "type": "forge:mod_loaded",
+      "modid": "mantle"
+    }
+  ],
+  "type": "hpslib:structure_eye",
+  "inputs": [
+    {
+      "tag": "hpslib:structure_eyes"
+    }
+  ],
+  "result": "hpslib:structure_eye",
+  "slots": {
+    "abilities": 1
+  },
+  "tools": {
+    "tag": "tconstruct:modifiable/staffs"
+  }
+}

@@ -39,5 +39,17 @@
   "hpslib.ftbquests.editor.keybind.select": "选择按键绑定",
   "hpslib.ftbquests.editor.keybind.select.multi": "选择按键绑定（可多选，勾选后点确认）",
   "hpslib.ftbquests.editor.keybind.selected": "当前：%s",
-  "hpslib.ftbquests.editor.keybind.empty": "没有可用的按键绑定。"
+  "hpslib.ftbquests.editor.keybind.empty": "没有可用的按键绑定。",
+  "modifier.hpslib.structure_eye": "结构跃迁",
+  "modifier.hpslib.structure_eye.flavor": "使用绑定的定位眼睛寻找结构",
+  "modifier.hpslib.structure_eye.description": "手杖右键：定位并传送至当前绑定的结构；在工匠站中使用其他定位眼睛可更换目标结构。",
+  "modifier.hpslib.structure_eye.bound": "绑定：%s",
+  "modifier.hpslib.structure_eye.selected": "当前定位：%s",
+  "recipe.hpslib.structure_eye.invalid_eye": "这只定位眼睛没有注册对应的结构。",
+  "recipe.hpslib.structure_eye.already_bound": "%s 已经绑定了 %s。",
+  "message.hpslib.structure_eye.no_target": "这把手杖没有有效的结构定位目标，请重新使用一只定位眼睛进行强化。",
+  "message.hpslib.structure_eye.not_found": "当前维度附近找不到%s。",
+  "message.hpslib.structure_eye.no_safe_position": "找到了%s，但附近没有安全落点。",
+  "tooltip.hpslib.part_bonus": "部件加成：",
+  "structure_eye.hpslib.target.ender_eye": "末影之眼（要塞）"
 }

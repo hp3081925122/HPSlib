@@ -39,5 +39,17 @@
   "hpslib.ftbquests.editor.keybind.select": "Select Key Binding",
   "hpslib.ftbquests.editor.keybind.select.multi": "Select Key Bindings (multi-select, confirm after ticking)",
   "hpslib.ftbquests.editor.keybind.selected": "Current: %s",
-  "hpslib.ftbquests.editor.keybind.empty": "No key bindings available."
+  "hpslib.ftbquests.editor.keybind.empty": "No key bindings available.",
+  "modifier.hpslib.structure_eye": "Structure Teleport",
+  "modifier.hpslib.structure_eye.flavor": "Find structures with a bound structure eye",
+  "modifier.hpslib.structure_eye.description": "Staff interaction: Locate and teleport to the bound structure; use another structure eye in the Tinker Station to change the target.",
+  "modifier.hpslib.structure_eye.bound": "Bound: %s",
+  "modifier.hpslib.structure_eye.selected": "Current target: %s",
+  "recipe.hpslib.structure_eye.invalid_eye": "This structure eye has no registered structure target.",
+  "recipe.hpslib.structure_eye.already_bound": "%s is already bound to %s.",
+  "message.hpslib.structure_eye.no_target": "This staff has no valid structure target. Apply a structure eye again.",
+  "message.hpslib.structure_eye.not_found": "Could not find %s nearby in this dimension.",
+  "message.hpslib.structure_eye.no_safe_position": "Found %s, but no safe landing position was available nearby.",
+  "tooltip.hpslib.part_bonus": "Part bonus:",
+  "structure_eye.hpslib.target.ender_eye": "Eye of Ender (Stronghold)"
 }

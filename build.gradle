@@ -125,6 +125,10 @@ dependencies {
         transitive = false
     }
 
+    // 匠魂与 Mantle 可选兼容，仅编译期引入，不写入 mods.toml 也不传递给下游附属。
+    compileOnly fg.deobf("curse.maven:mantle-74924:${project.mantle_curseforge_file_id}")
+    compileOnly fg.deobf("curse.maven:tinkers-construct-74072:${project.tconstruct_curseforge_file_id}")
+
     // 保留模板内置的辅助开发依赖（仅限本库本地运行，不传递给下游附属）。
     // Just Enough Characters 为客户端专用模组，runServer 时自动排除以避免专用服务端加载失败。
     if (!gradle.startParameter.taskNames.any { it.toLowerCase().contains('server') }) {
@@ -154,6 +158,7 @@ tasks.named('processResources', ProcessResources).configure {
     filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
         expand replaceProperties + [project: project]
     }
+    filteringCharset = 'UTF-8'
 }
 
 tasks.named('jar', Jar).configure {
@@ -165,7 +170,7 @@ tasks.named('jar', Jar).configure {
                 'Implementation-Title'  : project.name,
                 'Implementation-Version': project.jar.archiveVersion,
                 'Implementation-Vendor' : project.mod_authors,
-                'MixinConfigs'          : 'hpslib.emi.mixins.json,hpslib.ftbquests.mixins.json'
+                'MixinConfigs'          : 'hpslib.emi.mixins.json,hpslib.ftbquests.mixins.json,hpslib.tinkers.mixins.json'
         ])
     }
     // MixinGradle 已将 reobfJar 挂到 assemble，不在 jar 上提前 finalizedBy，避免 Composite Build 映射冲突。

@@ -26,6 +26,7 @@
 - `org.hp.hpslib.jei.compat`：`JeiRecipeKey`、`AbstractJeiCategory`、`JeiSlotCompat` —— 统一屏蔽跨版本 JEI 类别、槽位与注册 API 差异。
 - `org.hp.hpslib.jei.runtime`：`RuntimeRecipeSync`、`IndexedLookupPlugin` —— 运行时安全去重热同步与倒排索引查询基类。
 - `org.hp.hpslib.emi`：`EmiScrollableWidget`、`EmiScrollEntry`、`EmiScrollPanelWidget` —— 共享 EMI 滚动面板与全局唯一 `RecipeScreenMixin` 转发（仅在安装 EMI 时生效）。
+- `org.hp.hpslib.tinkers`：`HpslibTinkers`、`HpslibTinkersTags`、`StructureEyeRegistry`、`HpsMaterialProperties` —— 可选匠魂 3 扩展支持，包含通用结构定位跃迁能力（`hpslib:structure_eye`、`hpslib:structure_eyes`）、材料物性三围与属性/部件公式系统及网络同步（仅在同时安装匠魂与 Mantle 时启用）。
 
 ## 本地构建
 
