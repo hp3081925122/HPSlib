@@ -22,6 +22,14 @@ repositories {
         url = 'https://maven.terraformersmc.com/releases'
     }
     maven {
+        name = 'FTB'
+        url = 'https://maven.ftb.dev/releases'
+    }
+    maven {
+        name = 'Architectury'
+        url = 'https://maven.architectury.dev/'
+    }
+    maven {
         url = 'https://www.cursemaven.com'
         content {
             includeGroup 'curse.maven'
@@ -91,6 +99,17 @@ dependencies {
     compileOnly "dev.emi:emi-neoforge:${project.emi_version}:api"
     compileOnly "dev.emi:emi-neoforge:${project.emi_version}"
     localRuntime "dev.emi:emi-neoforge:${project.emi_version}"
+
+    // FTB Quests 编辑器扩展可选兼容，仅编译期引入，不写入 neoforge.mods.toml 也不传递给下游附属。
+    compileOnly("dev.architectury:architectury-neoforge:${project.architectury_version}") {
+        transitive = false
+    }
+    compileOnly("dev.ftb.mods:ftb-library-neoforge:${project.ftb_library_version}") {
+        transitive = false
+    }
+    compileOnly("dev.ftb.mods:ftb-quests-neoforge:${project.ftb_quests_version}") {
+        transitive = false
+    }
 
     // 保留模板内置的辅助开发依赖（仅限本库本地运行，不传递给下游附属）。
     // Just Enough Characters 为客户端专用模组，runServer 时自动排除以避免专用服务端加载失败。
