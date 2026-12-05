@@ -1,0 +1,15 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "org.hp.hpslib.mixin.ftbquests",
+  "compatibilityLevel": "JAVA_17",
+  "plugin": "org.hp.hpslib.ftbquests.HpslibFtbQuestsMixinPlugin",
+  "refmap": "hpslib.refmap.json",
+  "client": [
+    "MultilineTextEditorScreenMixin",
+    "MultilineTextEditorToolbarMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
