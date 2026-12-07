@@ -25,6 +25,11 @@ public final class DynamicTextureUtil {
         return nativeImage;
     }
 
+    // 按统一 0xAARRGGBB 格式向 NativeImage 写入像素（26.x NativeImage#setPixel 直接接受 ARGB）。
+    public static void setPixelArgb(NativeImage image, int x, int y, int argb) {
+        image.setPixel(x, y, argb);
+    }
+
     // 创建默认采样模式的 26.x DynamicTexture。
     public static DynamicTexture createDynamicTexture(String label, NativeImage nativeImage) {
         return new DynamicTexture(() -> label, nativeImage);
