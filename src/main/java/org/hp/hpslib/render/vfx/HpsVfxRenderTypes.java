@@ -138,6 +138,35 @@ public final class HpsVfxRenderTypes {
         return SOLID_TRANSLUCENT;
     }
 
+    // 自适应光影检测的带贴图双面加法发光：光影包启用时自动切至光影安全管线，否则走标准加法发光管线。
+    public static RenderType autoAdditiveGlow(Identifier texture) {
+        return HpsShaderCompat.isShaderPackActive()
+                ? HpsShaderCompat.additiveGlow(texture)
+                : additiveGlow(texture);
+    }
+
+    // 自适应光影检测的带贴图双面全亮半透明：光影包启用时自动切至光影安全管线。
+    public static RenderType autoTranslucentEmissive(Identifier texture) {
+        return HpsShaderCompat.isShaderPackActive()
+                ? HpsShaderCompat.translucentEmissive(texture)
+                : translucentEmissive(texture);
+    }
+
+    // 显式获取光影安全带贴图加法发光管线。
+    public static RenderType shaderSafeAdditiveGlow(Identifier texture) {
+        return HpsShaderCompat.additiveGlow(texture);
+    }
+
+    // 显式获取光影安全带贴图半透明发光管线。
+    public static RenderType shaderSafeTranslucent(Identifier texture) {
+        return HpsShaderCompat.translucentEmissive(texture);
+    }
+
+    // 显式获取光影安全带贴图不透明发光管线。
+    public static RenderType shaderSafeSolid(Identifier texture) {
+        return HpsShaderCompat.solid(texture);
+    }
+
     // 向 26.x 的 SubmitNodeCollector / OrderedSubmitNodeCollector 提交自定义特效几何绘制任务。
     public static void submit(
             OrderedSubmitNodeCollector collector,
