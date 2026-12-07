@@ -47,6 +47,35 @@ public final class HpsVfxRenderTypes {
         return Access.SOLID_TRANSLUCENT;
     }
 
+    // 自适应光影检测的带贴图双面加法发光：光影包启用时自动切至光影安全管线，否则走标准加法发光管线。
+    public static RenderType autoAdditiveGlow(ResourceLocation texture) {
+        return HpsShaderCompat.isShaderPackActive()
+                ? HpsShaderCompat.additiveGlow(texture)
+                : additiveGlow(texture);
+    }
+
+    // 自适应光影检测的带贴图双面全亮半透明：光影包启用时自动切至光影安全管线。
+    public static RenderType autoTranslucentEmissive(ResourceLocation texture) {
+        return HpsShaderCompat.isShaderPackActive()
+                ? HpsShaderCompat.translucentEmissive(texture)
+                : translucentEmissive(texture);
+    }
+
+    // 显式获取光影安全带贴图加法发光管线。
+    public static RenderType shaderSafeAdditiveGlow(ResourceLocation texture) {
+        return HpsShaderCompat.additiveGlow(texture);
+    }
+
+    // 显式获取光影安全带贴图半透明发光管线。
+    public static RenderType shaderSafeTranslucent(ResourceLocation texture) {
+        return HpsShaderCompat.translucentEmissive(texture);
+    }
+
+    // 显式获取光影安全带贴图不透明发光管线。
+    public static RenderType shaderSafeSolid(ResourceLocation texture) {
+        return HpsShaderCompat.solid(texture);
+    }
+
     // 通过内部子类访问 RenderType 与 RenderStateShard 的受保护构建入口。
     private static final class Access extends RenderType {
         private static final Function<ResourceLocation, RenderType> ADDITIVE_GLOW = Util.memoize(texture ->
