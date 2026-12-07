@@ -10,18 +10,13 @@ import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.loading.FMLPaths;
 import org.hp.hpslib.Hpslib;
+import org.hp.hpslib.config.HpsHotConfig;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 // 全局统一客户端镜头震动引擎（1.20.1 Forge）：
@@ -32,7 +27,6 @@ public final class HpsCameraShake {
     private static final float TRAUMA_DECAY_PER_TICK = 0.84F;
     private static final float MIN_ACTIVE_THRESHOLD = 0.001F;
     private static final int MAX_ACTIVE_PULSES = 16;
-    private static final long CONFIG_RELOAD_INTERVAL_MS = 500L;
 
     private static final String DEFAULT_CONFIG_CONTENT = """
             # HPSlib 全局镜头震动配置 / HPSlib global camera shake configuration
@@ -64,8 +58,7 @@ public final class HpsCameraShake {
     private static double phaseSeed;
     private static ClientLevel lastLevel;
 
-    private static volatile CachedConfig cachedConfig;
-    private static volatile long lastConfigCheckMillis;
+    private static volatile HpsHotConfig<ShakeConfig> hotConfig;
 
     private HpsCameraShake() {
     }
@@ -98,9 +91,6 @@ public final class HpsCameraShake {
             float t = Mth.clamp((remaining - partialTick) / duration, 0.0F, 1.0F);
             return strength * t * t;
         }
-    }
-
-    private record CachedConfig(ShakeConfig config, long lastModifiedMillis, long fileSize) {
     }
 
     // ==================== 公开触发与查询接口（仅客户端调用） ====================
@@ -227,35 +217,29 @@ public final class HpsCameraShake {
 
     // 返回全局屏震配置文件路径：config/hpslib/camera.toml。
     public static Path getConfigFile() {
-        return FMLPaths.CONFIGDIR.get().resolve(Hpslib.MOD_ID).resolve("camera.toml");
+        return HpsHotConfig.hpslibFile("camera.toml");
     }
 
     // 读取并按需热重载全局屏震配置（首次调用时自动生成默认配置文件）。
     public static ShakeConfig config() {
-        long now = System.currentTimeMillis();
-        CachedConfig cached = cachedConfig;
-        if (cached != null && now - lastConfigCheckMillis < CONFIG_RELOAD_INTERVAL_MS) {
-            return cached.config();
+        return hotConfig().get();
+    }
+
+    private static HpsHotConfig<ShakeConfig> hotConfig() {
+        HpsHotConfig<ShakeConfig> existing = hotConfig;
+        if (existing != null) {
+            return existing;
         }
-        lastConfigCheckMillis = now;
-        try {
-            Path configFile = getConfigFile();
-            if (!Files.exists(configFile)) {
-                ensureDefaultConfigFile(configFile);
+        synchronized (HpsCameraShake.class) {
+            if (hotConfig == null) {
+                hotConfig = new HpsHotConfig<>(
+                        getConfigFile(),
+                        DEFAULT_CONFIG_CONTENT,
+                        ShakeConfig::defaults,
+                        HpsCameraShake::parseConfigMap
+                );
             }
-            long mtime = Files.exists(configFile) ? Files.getLastModifiedTime(configFile).toMillis() : -1L;
-            long size = Files.exists(configFile) ? Files.size(configFile) : -1L;
-            if (cached != null && cached.lastModifiedMillis() == mtime && cached.fileSize() == size) {
-                return cached.config();
-            }
-            ShakeConfig parsed = parseConfig(configFile);
-            cachedConfig = new CachedConfig(parsed, mtime, size);
-            return parsed;
-        } catch (Exception e) {
-            Hpslib.LOGGER.warn("Failed to read HPSlib camera shake config, falling back to defaults: {}", e.getMessage());
-            ShakeConfig fallback = ShakeConfig.defaults();
-            cachedConfig = new CachedConfig(fallback, -1L, -1L);
-            return fallback;
+            return hotConfig;
         }
     }
 
@@ -396,85 +380,13 @@ public final class HpsCameraShake {
         return distanceFalloff(Math.sqrt(distSq), radius);
     }
 
-    private static void ensureDefaultConfigFile(Path configFile) {
-        try {
-            Path parent = configFile.getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-            Files.writeString(configFile, DEFAULT_CONFIG_CONTENT, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
-        } catch (Exception ignored) {
-        }
-    }
-
-    private static ShakeConfig parseConfig(Path configFile) {
+    private static ShakeConfig parseConfigMap(Map<String, String> values) {
         ShakeConfig defaults = ShakeConfig.defaults();
-        if (!Files.exists(configFile)) {
-            return defaults;
-        }
-        Map<String, String> values = new HashMap<>();
-        try {
-            List<String> lines = Files.readAllLines(configFile, StandardCharsets.UTF_8);
-            for (String rawLine : lines) {
-                String line = rawLine.trim();
-                if (line.isEmpty() || line.startsWith("#") || line.startsWith(";")) {
-                    continue;
-                }
-                int eq = line.indexOf('=');
-                if (eq <= 0) {
-                    continue;
-                }
-                String key = line.substring(0, eq).trim().toLowerCase(Locale.ROOT);
-                String val = stripInlineComment(line.substring(eq + 1).trim());
-                values.put(key, val);
-            }
-        } catch (Exception e) {
-            Hpslib.LOGGER.warn("Failed to parse HPSlib camera shake config: {}", e.getMessage());
-            return defaults;
-        }
-        boolean enabled = parseBoolean(values.get("enabled"), defaults.enabled());
-        float intensity = parseFloat(values.get("intensity"), defaults.intensity(), 0.0F, 2.0F);
-        float maxYaw = parseFloat(values.get("max_yaw_degrees"), defaults.maxYawDegrees(), 0.0F, 15.0F);
-        float maxPitch = parseFloat(values.get("max_pitch_degrees"), defaults.maxPitchDegrees(), 0.0F, 15.0F);
-        float maxRoll = parseFloat(values.get("max_roll_degrees"), defaults.maxRollDegrees(), 0.0F, 15.0F);
+        boolean enabled = HpsHotConfig.parseBoolean(values.get("enabled"), defaults.enabled());
+        float intensity = HpsHotConfig.parseFloat(values.get("intensity"), defaults.intensity(), 0.0F, 2.0F);
+        float maxYaw = HpsHotConfig.parseFloat(values.get("max_yaw_degrees"), defaults.maxYawDegrees(), 0.0F, 15.0F);
+        float maxPitch = HpsHotConfig.parseFloat(values.get("max_pitch_degrees"), defaults.maxPitchDegrees(), 0.0F, 15.0F);
+        float maxRoll = HpsHotConfig.parseFloat(values.get("max_roll_degrees"), defaults.maxRollDegrees(), 0.0F, 15.0F);
         return new ShakeConfig(enabled, intensity, maxYaw, maxPitch, maxRoll);
-    }
-
-    private static String stripInlineComment(String raw) {
-        String s = raw;
-        if (s.length() >= 2 && ((s.startsWith("\"") && s.endsWith("\"")) || (s.startsWith("'") && s.endsWith("'")))) {
-            return s.substring(1, s.length() - 1).trim();
-        }
-        int hash = s.indexOf('#');
-        if (hash >= 0) {
-            s = s.substring(0, hash).trim();
-        }
-        return s;
-    }
-
-    private static boolean parseBoolean(String raw, boolean fallback) {
-        if (raw == null || raw.isEmpty()) {
-            return fallback;
-        }
-        return switch (raw.toLowerCase(Locale.ROOT)) {
-            case "true", "1", "yes", "on" -> true;
-            case "false", "0", "no", "off" -> false;
-            default -> fallback;
-        };
-    }
-
-    private static float parseFloat(String raw, float fallback, float min, float max) {
-        if (raw == null || raw.isEmpty()) {
-            return fallback;
-        }
-        try {
-            float parsed = Float.parseFloat(raw);
-            if (!Float.isFinite(parsed)) {
-                return fallback;
-            }
-            return Mth.clamp(parsed, min, max);
-        } catch (NumberFormatException ignored) {
-            return fallback;
-        }
     }
 }
