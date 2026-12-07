@@ -26,6 +26,15 @@
 - `org.hp.hpslib.jei.compat`：`JeiRecipeKey`、`AbstractJeiCategory`、`JeiSlotCompat` —— 统一屏蔽跨版本 JEI 类别、槽位与注册 API 差异。
 - `org.hp.hpslib.jei.runtime`：`RuntimeRecipeSync`、`IndexedLookupPlugin` —— 运行时安全去重热同步与倒排索引查询基类。
 
+- org.hp.hpslib.config：HpsHotConfig —— 通用 500ms 节流热重载键值配置缓存器与颜色/数值解析工具。
+- org.hp.hpslib.camera：HpsCameraShake —— 全局统一客户端镜头震动引擎（支持 config/hpslib/camera.toml 热重载开关与封顶）。
+- org.hp.hpslib.data：PlayerPersistentDataUtil、KubeJSPersistentDataBridge —— 实体/玩家持久化 NBT 读写、一次性标记与可选 KubeJS 桥接。
+- org.hp.hpslib.entity：HpsCombatUtil、HpsEntityAttributes、HpsFlightAvoidance —— 受击退抗性折减的推拉击退、基于基础攻击力的倍率伤害、百分比血量、一次性属性初始化、空间索敌、精确地面探测与飞行避障转向器。
+- org.hp.hpslib.render.vfx：HpsVfxRenderTypes、HpsShaderCompat、HpsVfxGeometry、HpsWorldVfx、HpsWorldEffect —— 跨版本 3D 特效管线、零硬依赖 Iris/Oculus 光影安全检测与自动切换、丰富几何原语（含折线闪电、拖尾丝带、弧形斩击、扇形/直线预警、立面、贴地形网格、螺旋、圆锥与穹顶）以及客户端定时世界特效调度器。
+- org.hp.hpslib.render.screen：HpsScreenFx、HpsNoiseTexture、HpsSceneCopy —— 全局统一屏幕闪光/暗角/脉冲/染色引擎（带 config/hpslib/screen_fx.toml 光敏安全封顶）、共享 256×256 三通道 FBM+Voronoi 程序化噪声纹理与共享单帧主缓冲快照。
+- org.hp.hpslib.render.bossbar：HpsBossBar、HpsBossBarCanvas、BossBarGaugeTracker —— 跨版本自定义 Boss 血条统一分发、掉血延迟残影/闪白追踪器与屏蔽 GuiGraphics/GuiGraphicsExtractor 差异的平铺绘制画布。
+- org.hp.hpslib.sound：HpsBossMusic —— 零 Mixin 全局 Boss 战斗音乐优先级/距离仲裁器，自动压制原版背景音乐并支持平滑淡入淡出与 config/hpslib/music.toml 热重载配置。
+
 ## 本地构建
 
 ```powershell
