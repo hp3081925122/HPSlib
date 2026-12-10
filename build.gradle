@@ -55,6 +55,9 @@ neoForge {
         client {
             client()
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            if (project.hasProperty('selfmcp_window')) {
+                systemProperty 'selfmcp.window', project.property('selfmcp_window').toString()
+            }
         }
 
         server {

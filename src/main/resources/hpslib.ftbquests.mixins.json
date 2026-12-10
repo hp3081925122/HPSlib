@@ -6,7 +6,8 @@
   "plugin": "org.hp.hpslib.ftbquests.HpslibFtbQuestsMixinPlugin",
   "client": [
     "MultilineTextEditorScreenMixin",
-    "MultilineTextEditorToolbarMixin"
+    "MultilineTextEditorToolbarMixin",
+    "MultilineTextEditorToolbarLayoutMixin"
   ],
   "injectors": {
     "defaultRequire": 1
