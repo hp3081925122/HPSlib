@@ -1,4 +1,12 @@
 {
+  "item.hpslib.duel_stick": "斗兽棒",
+  "message.hpslib.duel_stick.selected": "已选中 %s，右键另一个生物即可令其互相索敌",
+  "message.hpslib.duel_stick.started": "已令 %s 与 %s 互相索敌",
+  "message.hpslib.duel_stick.cleared": "已清除当前选中的生物",
+  "message.hpslib.duel_stick.expired": "先前选中的生物已失效，已重新选中 %s",
+  "message.hpslib.duel_stick.same_mob": "不能选择同一个生物",
+  "command.hpslib.hptest.protect.single": "已为 %s 施加无限抗性 V、瞬间恢复与夜视（无粒子）",
+  "command.hpslib.hptest.protect.multiple": "已为 %s 个目标施加无限抗性 V、瞬间恢复与夜视（无粒子）",
   "hpslib.creative_filter.spawn_eggs": "刷怪蛋",
   "hpslib.creative_filter.tools": "工具"
 }
