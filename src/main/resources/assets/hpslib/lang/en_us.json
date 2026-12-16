@@ -1,4 +1,6 @@
 {
+  "hpslib.creative_filter.spawn_eggs": "Spawn Eggs",
+  "hpslib.creative_filter.tools": "Tools",
   "hpslib.ftbquests.editor.insert_component": "Insert Component",
   "hpslib.ftbquests.editor.group.navigation": "Navigation & Actions",
   "hpslib.ftbquests.editor.group.media": "Media & Items",
