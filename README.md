@@ -20,6 +20,7 @@
 
 ## 公开 API 模块
 
+- `org.hp.hpslib.creative` 提供按创造标签页注册的筛选按钮、刷怪蛋和工具预设，以及 JEI 界面避让。适用于本分支 1.7.0 起的版本。
 - `org.hp.hpslib.layout`：`JeiLayout` —— GUI 缩放自适应高度、视口与网格行数计算。
 - `org.hp.hpslib.render`：`JeiScrollbarAssets`、`PanelRenderer`、`TextWrapUtil` —— JEI 原生滚动条材质（含降级兜底）、统一凹陷面板与槽位框、多行换行/省略号绘制与语言键检查。
 - `org.hp.hpslib.jei.widget`：`ScrollableSlotPanelWidget`、`StaticPanelWidget`、`ScrollGridHelper`、`SlotPlacement`、`ScrollContentDrawer` —— 通用滚动槽位面板与带边框原生滚动网格。
@@ -34,6 +35,33 @@
 - org.hp.hpslib.render.screen：HpsScreenFx、HpsNoiseTexture、HpsSceneCopy —— 全局统一屏幕闪光/暗角/脉冲/染色引擎（带 config/hpslib/screen_fx.toml 光敏安全封顶）、共享 256×256 三通道 FBM+Voronoi 程序化噪声纹理与共享单帧主缓冲快照。
 - org.hp.hpslib.render.bossbar：HpsBossBar、HpsBossBarCanvas、BossBarGaugeTracker —— 跨版本自定义 Boss 血条统一分发、掉血延迟残影/闪白追踪器与屏蔽 GuiGraphics/GuiGraphicsExtractor 差异的平铺绘制画布。
 - org.hp.hpslib.sound：HpsBossMusic —— 零 Mixin 全局 Boss 战斗音乐优先级/距离仲裁器，自动压制原版背景音乐并支持平滑淡入淡出与 config/hpslib/music.toml 热重载配置。
+
+## 为创造标签页添加筛选按钮
+
+在客户端模组事件总线的 `FMLClientSetupEvent` 中，每个普通分类标签页注册一次。示例中的 `MOD_ID`、`"main"` 与物品引用换成调用方的注册值。
+
+```java
+import org.hp.hpslib.creative.HpsCreativeTabFilters;
+
+@SubscribeEvent
+public static void creativeFilters(FMLClientSetupEvent event) {
+    event.enqueueWork(() -> HpsCreativeTabFilters.register(
+            Identifier.fromNamespaceAndPath(MOD_ID, "main"),
+            HpsCreativeTabFilters.spawnEggs(MY_SPAWN_EGG.get()),
+            HpsCreativeTabFilters.tools(MY_PICKAXE.get(), MY_GRAPPLE.get())));
+}
+```
+
+预设的第一个参数是按钮图标。`tools` 识别常用工具、武器与盔甲标签、工具/武器/盔甲数据组件、盾牌、远程武器、三叉戟和重锤。后面可以传入钩索等自定义物品。也可以直接构造自定义分类，匹配条件只读取当前标签页的物品栈。
+
+```java
+new HpsCreativeTabFilters.Filter(
+        Component.translatable("example.filter.materials"),
+        () -> new ItemStack(MY_INGOT.get()),
+        stack -> stack.is(MY_MATERIALS_TAG))
+```
+
+筛选只更新当前界面的展示列表。再次点击已选按钮、切换标签或翻页会恢复全部。带搜索框的标签和原版特殊页面不会显示按钮。此功能使用 NeoForge 界面事件和访问转换器，无需新增 Mixin。JEI 安装时会自动获取可见按钮的避让区域。
 
 ## 本地构建
 
