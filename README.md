@@ -20,6 +20,8 @@
 
 ## 公开 API 模块
 
+- `org.hp.hpslib.item`：`HpsItems`、`DuelStickItem` —— 仅可通过 `/give @s hpslib:duel_stick` 获取的斗兽棒（木棍贴图，右键先后选中两个生物令其互相索敌，潜行右键空气清除选中）。
+- `org.hp.hpslib.command`：`HpTestCommands` —— `/hptest protect [targets]` 快捷保护指令（给予无粒子的无限抗性 V、瞬间恢复与无限夜视）。
 - `org.hp.hpslib.creative` 提供按创造标签页注册的筛选按钮、刷怪蛋和工具预设，以及 JEI / EMI 界面避让。适用于本分支 1.7.0 起的版本。
 - `org.hp.hpslib.layout`：`JeiLayout`、`EmiLayout` —— GUI 缩放自适应高度、视口与网格行数计算。
 - `org.hp.hpslib.render`：`JeiScrollbarAssets`、`PanelRenderer`、`TextWrapUtil` —— JEI 原生滚动条材质（含降级兜底）、统一凹陷面板与槽位框、多行换行/省略号绘制与语言键检查。

@@ -1,6 +1,8 @@
 package org.hp.hpslib;
 
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import org.hp.hpslib.item.HpsItems;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -10,6 +12,7 @@ public final class Hpslib {
     public static final String MOD_ID = "hpslib";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-    public Hpslib() {
+    public Hpslib(IEventBus modEventBus) {
+        HpsItems.register(modEventBus);
     }
 }
