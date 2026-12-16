@@ -1,4 +1,12 @@
 {
+  "item.hpslib.duel_stick": "Duel Stick",
+  "message.hpslib.duel_stick.selected": "Selected %s. Right-click another mob to make them target each other.",
+  "message.hpslib.duel_stick.started": "%s and %s are now targeting each other.",
+  "message.hpslib.duel_stick.cleared": "Cleared selected mob.",
+  "message.hpslib.duel_stick.expired": "Previous mob is no longer valid. Selected %s instead.",
+  "message.hpslib.duel_stick.same_mob": "Cannot select the same mob twice.",
+  "command.hpslib.hptest.protect.single": "Applied infinite Resistance V, Instant Health, and Night Vision (no particles) to %s.",
+  "command.hpslib.hptest.protect.multiple": "Applied infinite Resistance V, Instant Health, and Night Vision (no particles) to %s targets.",
   "hpslib.creative_filter.spawn_eggs": "Spawn Eggs",
   "hpslib.creative_filter.tools": "Tools",
   "hpslib.ftbquests.editor.insert_component": "Insert Component",
