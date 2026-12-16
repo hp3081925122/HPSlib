@@ -1,4 +1,6 @@
 {
+  "hpslib.creative_filter.spawn_eggs": "刷怪蛋",
+  "hpslib.creative_filter.tools": "工具",
   "hpslib.ftbquests.editor.insert_component": "插入组件",
   "hpslib.ftbquests.editor.group.navigation": "导航与交互",
   "hpslib.ftbquests.editor.group.media": "媒体与物品",
