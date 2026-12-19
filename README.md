@@ -66,6 +66,34 @@ new HpsCreativeTabFilters.Filter(
 
 筛选只更新当前界面的展示列表。再次点击已选按钮、切换标签或翻页会恢复全部。带搜索框的标签和原版特殊页面不会显示按钮。此功能使用 NeoForge 界面事件和访问转换器，无需新增 Mixin。JEI 和 EMI 安装时会自动获取可见按钮的避让区域。
 
+### 叠加分组筛选（1.9.0 起）
+
+需要按来源、地区或系列继续细分时，用 `registerGrouped` 替换该页的 `register` 调用。同一标签页只注册一次。调用方提供分组的本地化名称、图标和匹配条件。
+
+```java
+HpsCreativeTabFilters.registerGrouped(
+        ResourceLocation.fromNamespaceAndPath(MOD_ID, "main"),
+        Component.translatable("example.filter.region"),
+        java.util.List.of(
+                new HpsCreativeTabFilters.Filter(Component.translatable("example.filter.ocean"),
+                        new ItemStack(OCEAN_ICON.get()), stack -> stack.is(OCEAN_ITEMS)),
+                new HpsCreativeTabFilters.Filter(Component.translatable("example.filter.forest"),
+                        new ItemStack(FOREST_ICON.get()), stack -> stack.is(FOREST_ITEMS))),
+        HpsCreativeTabFilters.spawnEggs(MY_SPAWN_EGG.get()),
+        HpsCreativeTabFilters.tools(MY_PICKAXE.get()));
+```
+
+左上角箭头展开分组列表，下面是类型按钮。分组和类型各选一项，物品必须同时符合两个条件。再点已选项只取消对应的筛选，切换页签或翻页清除两项。原来的 `register` 不显示箭头。
+
+## Gradle Runner 开发重载（1.9.0 起）
+
+从新版 Gradle Runner 启动 `runClient`，等日志出现 `Gradle Runner reload bridge ready`。已引用当前 HPSlib 的项目无需添加测试模组。更新脚本或库后，已打开的 Runner 和客户端需要重新启动一次。
+
+- F6 或「重载资源包」同步 `assets`，在客户端线程刷新资源。游戏可以停留在背包或其他界面，原版加载画面仍会出现，具体界面可能自行重新初始化。
+- F7 或「重载数据包」同步 `data`，由当前单人世界的内置服务器重新发现并加载数据包。主菜单和远程服务器不执行此操作。新注册项和 Java 改动仍需重启。
+- Runner 在 `run/.hpslib-reload` 下为每次启动单独创建目录，通过环境变量 `HPSLIB_RUNNER_DIR` 传给开发客户端。仅接受两种固定请求，不开放端口。正式环境不启动监听线程。
+- 日志会分别报告文件同步与游戏内重载结果。重载进行中重复请求会被拦下，未连接时默认只同步。旧项目可主动开启「无桥接时模拟按键」，此方式会切换窗口，需提前关闭游戏内界面。
+
 ## 本地构建
 
 ```powershell

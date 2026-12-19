@@ -24,13 +24,19 @@ import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.level.ItemLike;
 import net.neoforged.neoforge.common.Tags;
 
-/** 在客户端初始化的主线程中，为指定创造标签页注册一组互斥的筛选按钮。 */
+/** 在客户端主线程为创造标签页注册类型筛选，也可以额外提供一组独立的分组筛选。 */
 public final class HpsCreativeTabFilters {
-    private static final Map<CreativeModeTab, List<Filter>> TABS = new IdentityHashMap<>();
+    private static final Map<CreativeModeTab, Layout> TABS = new IdentityHashMap<>();
+
+    record Layout(Component title, List<Filter> groups, List<Filter> types) {
+        int buttonCount() {
+            return types.size() + (groups.isEmpty() ? 0 : 1 + groups.size());
+        }
+    }
 
     private HpsCreativeTabFilters() {}
 
-    /** 名称供界面朗读使用，不显示悬浮提示。匹配时请勿修改传入的物品栈。 */
+    /** 名称用于界面朗读和悬浮提示。匹配时请勿修改传入的物品栈。 */
     public record Filter(Component label, ItemStack icon, Predicate<ItemStack> matches) {
         public Filter {
             Objects.requireNonNull(label);
@@ -42,10 +48,16 @@ public final class HpsCreativeTabFilters {
 
     /** 按钮按参数顺序显示。仅处理普通分类页，带独立搜索框的页面继续由原界面管理。 */
     public static void register(ResourceLocation tabId, Filter... filters) {
+        registerGrouped(tabId, Component.empty(), List.of(), filters);
+    }
+
+    /** 分组与类型分别单选，结果取交集。传入空分组时保留原来的单层布局。 */
+    public static void registerGrouped(ResourceLocation tabId, Component title, List<Filter> groups, Filter... filters) {
         CreativeModeTab tab = BuiltInRegistries.CREATIVE_MODE_TAB.get(tabId);
         if (tab == null) throw new IllegalArgumentException("Unknown creative tab: " + tabId);
         if (filters.length == 0) throw new IllegalArgumentException("Missing filters for " + tabId);
-        if (TABS.putIfAbsent(tab, List.of(filters)) != null) {
+        Layout layout = new Layout(Objects.requireNonNull(title), List.copyOf(groups), List.of(filters));
+        if (TABS.putIfAbsent(tab, layout) != null) {
             throw new IllegalStateException("Creative filters already registered for " + tabId);
         }
     }
@@ -68,11 +80,11 @@ public final class HpsCreativeTabFilters {
     }
 
     static int buttonCount() {
-        return TABS.values().stream().mapToInt(List::size).max().orElse(0);
+        return TABS.values().stream().mapToInt(Layout::buttonCount).max().orElse(0);
     }
 
-    static List<Filter> filtersFor(CreativeModeTab tab) {
-        if (tab.getType() != CreativeModeTab.Type.CATEGORY || tab.hasSearchBar()) return List.of();
-        return TABS.getOrDefault(tab, List.of());
+    static Layout filtersFor(CreativeModeTab tab) {
+        if (tab.getType() != CreativeModeTab.Type.CATEGORY || tab.hasSearchBar()) return null;
+        return TABS.get(tab);
     }
 }
