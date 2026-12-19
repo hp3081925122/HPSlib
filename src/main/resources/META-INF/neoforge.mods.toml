@@ -1,7 +1,6 @@
 modLoader = "javafml"
 loaderVersion = "${loader_version_range}"
 license = "${mod_license}"
-displayTest = "IGNORE_SERVER_VERSION"
 
 [[mods]]
 modId = "${mod_id}"
