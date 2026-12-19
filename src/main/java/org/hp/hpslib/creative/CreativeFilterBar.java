@@ -17,6 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.gui.CreativeTabsScreenPage;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -25,7 +26,7 @@ import org.hp.hpslib.Hpslib;
 import org.hp.hpslib.creative.HpsCreativeTabFilters.Filter;
 import org.hp.hpslib.creative.HpsCreativeTabFilters.Layout;
 
-/** 按钮和筛选状态随界面一起释放，不在全局保存屏幕或玩家物品。 */
+/** 跨界面只记住已注册的筛选条件，按钮和物品列表随界面释放。 */
 @Mod.EventBusSubscriber(modid = Hpslib.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class CreativeFilterBar {
     private static final ResourceLocation TABS = new ResourceLocation("textures/gui/advancements/tabs.png");
@@ -35,6 +36,9 @@ public final class CreativeFilterBar {
     // 原版侧标签有四列像素与容器边框衔接，这部分不占用容器内的点击区域。
     private static final int WIDTH = 28, HEIGHT = 28, SPRITE_WIDTH = 32, STEP = HEIGHT + 1, TOP = 16;
     private enum Kind { TYPE, ARROW, GROUP }
+    private record Selection(Layout layout, Filter type, Filter group) {}
+    private static Selection lastSelection;
+
     private final CreativeModeInventoryScreen screen;
     private final List<FilterButton> buttons = new ArrayList<>();
     private List<Rect2i> bounds = List.of();
@@ -51,6 +55,11 @@ public final class CreativeFilterBar {
 
     private CreativeFilterBar(CreativeModeInventoryScreen screen) {
         this.screen = screen;
+    }
+
+    @SubscribeEvent
+    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        lastSelection = null;
     }
 
     @SubscribeEvent
@@ -134,14 +143,23 @@ public final class CreativeFilterBar {
         if (tab == current && page == currentPage && !rebuilt) return;
         // Forge 翻页箭头只切换页签栏，不会同时切换物品列表。
         if (tab == current && filtering && !rebuilt) replaceItems(unfiltered);
-        selected = null;
-        group = null;
+        if (page != null && page != currentPage) lastSelection = null;
         expanded = false;
         unfiltered = List.of();
         tabContents = null;
         tab = current;
         page = currentPage;
         layout = page.getVisibleTabs().contains(tab) ? HpsCreativeTabFilters.filtersFor(tab) : null;
+        // 每个标签页只注册一次布局。重开时用新界面的完整列表恢复两层筛选。
+        if (lastSelection != null && lastSelection.layout() == layout) {
+            selected = lastSelection.type();
+            group = lastSelection.group();
+            applyFilters();
+        } else {
+            lastSelection = null;
+            selected = null;
+            group = null;
+        }
         positionButtons();
     }
 
@@ -188,26 +206,32 @@ public final class CreativeFilterBar {
             positionButtons();
             return;
         }
-        if (selected == null && group == null) {
-            // 两层筛选共享首次点击前的完整顺序，切换其中一层时不在旧结果上继续删减。
-            unfiltered = List.copyOf(screen.getMenu().items);
-            tabContents = tab.getDisplayItems();
-        }
         expanded = false;
         if (kind == Kind.GROUP) group = group == filter ? null : filter;
         else selected = selected == filter ? null : filter;
         if (selected == null && group == null) {
+            lastSelection = null;
             replaceItems(unfiltered);
             unfiltered = List.of();
             tabContents = null;
         } else {
-            List<ItemStack> matches = unfiltered.stream()
-                    .filter(stack -> group == null || group.matches().test(stack))
-                    .filter(stack -> selected == null || selected.matches().test(stack)).toList();
-            replaceItems(matches);
-            filteredSize = matches.size();
+            lastSelection = new Selection(layout, selected, group);
+            applyFilters();
         }
         positionButtons();
+    }
+
+    private void applyFilters() {
+        if (tabContents == null) {
+            // 两层筛选共享完整顺序，切换其中一层时不在旧结果上继续删减。
+            unfiltered = List.copyOf(screen.getMenu().items);
+            tabContents = tab.getDisplayItems();
+        }
+        List<ItemStack> matches = unfiltered.stream()
+                .filter(stack -> group == null || group.matches().test(stack))
+                .filter(stack -> selected == null || selected.matches().test(stack)).toList();
+        replaceItems(matches);
+        filteredSize = matches.size();
     }
 
     private void replaceItems(List<ItemStack> items) {
