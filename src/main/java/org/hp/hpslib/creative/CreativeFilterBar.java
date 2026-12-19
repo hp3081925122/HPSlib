@@ -3,8 +3,10 @@ package org.hp.hpslib.creative;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
@@ -22,14 +24,20 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.CreativeTabsScreenPage;
 import org.hp.hpslib.Hpslib;
 import org.hp.hpslib.creative.HpsCreativeTabFilters.Filter;
+import org.hp.hpslib.creative.HpsCreativeTabFilters.Layout;
 
 /** 按钮和筛选状态随界面一起释放，不在全局保存屏幕或玩家物品。 */
 @EventBusSubscriber(modid = Hpslib.MOD_ID, value = Dist.CLIENT)
 public final class CreativeFilterBar {
     private static final Identifier TAB = Identifier.withDefaultNamespace("advancements/tab_left_middle");
     private static final Identifier SELECTED_TAB = Identifier.withDefaultNamespace("advancements/tab_left_middle_selected");
+    private static final Identifier RIGHT_TAB = Identifier.withDefaultNamespace("advancements/tab_right_middle");
+    private static final Identifier SELECTED_RIGHT_TAB = Identifier.withDefaultNamespace("advancements/tab_right_middle_selected");
+    private static final Identifier ARROWS = Identifier.fromNamespaceAndPath(
+            Hpslib.MOD_ID, "textures/gui/creative_filter_arrows.png");
     // 原版侧标签有四列像素与容器边框衔接，这部分不占用容器内的点击区域。
     private static final int WIDTH = 28, HEIGHT = 28, SPRITE_WIDTH = 32, STEP = HEIGHT + 1, TOP = 16;
+    private enum Kind { TYPE, ARROW, GROUP }
     private final CreativeModeInventoryScreen screen;
     private final List<FilterButton> buttons = new ArrayList<>();
     private List<Rect2i> bounds = List.of();
@@ -38,6 +46,9 @@ public final class CreativeFilterBar {
     private Collection<ItemStack> tabContents;
     private List<ItemStack> unfiltered = List.of();
     private Filter selected;
+    private Filter group;
+    private Layout layout;
+    private boolean expanded;
     private int filteredSize;
     private int capturedButton = -1;
 
@@ -94,6 +105,10 @@ public final class CreativeFilterBar {
             event.setCanceled(true);
             return;
         }
+        if (bar.expanded) {
+            bar.expanded = false;
+            bar.positionButtons();
+        }
     }
 
     @SubscribeEvent
@@ -116,59 +131,86 @@ public final class CreativeFilterBar {
         CreativeModeTab current = CreativeModeInventoryScreen.selectedTab;
         CreativeTabsScreenPage currentPage = screen.getCurrentPage();
         // 原版重选同一标签或重建内容时会自行填回完整列表，旧快照不再适用。
-        boolean rebuilt = selected != null && (screen.getMenu().items.size() != filteredSize
+        boolean filtering = selected != null || group != null;
+        boolean rebuilt = filtering && (screen.getMenu().items.size() != filteredSize
                 || tab.getDisplayItems() != tabContents);
         if (tab == current && page == currentPage && !rebuilt) return;
         // NeoForge 翻页箭头只切换页签栏，不会同时切换物品列表。
-        if (tab == current && selected != null && !rebuilt) replaceItems(unfiltered);
+        if (tab == current && filtering && !rebuilt) replaceItems(unfiltered);
         selected = null;
+        group = null;
+        expanded = false;
         unfiltered = List.of();
         tabContents = null;
         tab = current;
         page = currentPage;
-        List<Filter> filters = HpsCreativeTabFilters.filtersFor(tab);
-        if (!filters.isEmpty() && !page.getVisibleTabs().contains(tab)) filters = List.of();
-        int rows = Math.max(1, (screen.getImageHeight() - TOP) / STEP);
+        layout = page.getVisibleTabs().contains(tab) ? HpsCreativeTabFilters.filtersFor(tab) : null;
+        positionButtons();
+    }
+
+    private void positionButtons() {
         List<Rect2i> visible = new ArrayList<>();
-        for (int i = 0; i < buttons.size(); i++) {
-            FilterButton button = buttons.get(i);
-            int x = screen.getLeftPos() - WIDTH - (i / rows) * SPRITE_WIDTH;
-            int y = screen.getTopPos() + TOP + (i % rows) * STEP;
-            button.visible = button.active = i < filters.size() && x >= 0 && y >= 0 && y + HEIGHT <= screen.height;
-            if (!button.visible) {
-                button.filter = null;
-                button.icon = ItemStack.EMPTY;
-                if (screen.getFocused() == button) screen.setFocused(null);
-                continue;
+        for (FilterButton button : buttons) {
+            button.visible = button.active = false;
+        }
+        int rows = Math.max(1, (screen.getImageHeight() - TOP) / STEP);
+        int left = screen.getLeftPos() - WIDTH;
+        int top = screen.getTopPos();
+        if (layout != null) {
+            // 展开时让出左侧的额外列，避免分组选项和换列后的类型按钮重叠。
+            for (int i = 0; i < layout.types().size() && (!expanded || i < rows); i++) {
+                int x = left - (i / rows) * SPRITE_WIDTH;
+                int y = top + TOP + (i % rows) * STEP;
+                buttons.get(i).place(visible, Kind.TYPE, layout.types().get(i), x, y);
             }
-            button.setX(x);
-            button.setY(y);
-            button.filter = filters.get(i);
-            button.icon = button.filter.createIcon();
-            button.setMessage(button.filter.label());
-            visible.add(new Rect2i(x, y, WIDTH, HEIGHT));
+            if (!layout.groups().isEmpty()) {
+                int index = layout.types().size();
+                int y = Math.max(0, top - HEIGHT);
+                int arrowX = left - 1;
+                buttons.get(index++).place(visible, Kind.ARROW, group, arrowX, y);
+                if (expanded) {
+                    int groupRows = Math.max(1, (screen.height - y + 1) / STEP);
+                    for (int i = 0; i < layout.groups().size(); i++) {
+                        int x = arrowX - (1 + i / groupRows) * (WIDTH + 1);
+                        buttons.get(index++).place(visible, Kind.GROUP, layout.groups().get(i),
+                                x, y + (i % groupRows) * STEP);
+                    }
+                }
+            }
+        }
+        for (FilterButton button : buttons) {
+            if (!button.visible && screen.getFocused() == button) screen.setFocused(null);
         }
         bounds = List.copyOf(visible);
     }
 
-    private void toggle(Filter filter) {
-        if (filter == null || tab != CreativeModeInventoryScreen.selectedTab || page != screen.getCurrentPage()) return;
-        if (filter == selected) {
+    private void toggle(Kind kind, Filter filter) {
+        if (layout == null || tab != CreativeModeInventoryScreen.selectedTab || page != screen.getCurrentPage()) return;
+        if (kind == Kind.ARROW) {
+            expanded = !expanded;
+            positionButtons();
+            return;
+        }
+        if (selected == null && group == null) {
+            // 两层筛选共享首次点击前的完整顺序，切换其中一层时不在旧结果上继续删减。
+            unfiltered = List.copyOf(screen.getMenu().items);
+            tabContents = tab.getDisplayItems();
+        }
+        expanded = false;
+        if (kind == Kind.GROUP) group = group == filter ? null : filter;
+        else selected = selected == filter ? null : filter;
+        if (selected == null && group == null) {
             replaceItems(unfiltered);
             unfiltered = List.of();
             tabContents = null;
-            selected = null;
         } else {
-            if (selected == null) {
-                // 首次点击才保存当前页的实际顺序，保留其他模组在本页增加的变体。
-                unfiltered = List.copyOf(screen.getMenu().items);
-                tabContents = tab.getDisplayItems();
-            }
-            List<ItemStack> matches = unfiltered.stream().filter(filter.matches()).toList();
+            List<ItemStack> matches = unfiltered.stream()
+                    .filter(stack -> group == null || group.matches().test(stack))
+                    .filter(stack -> selected == null || selected.matches().test(stack)).toList();
             replaceItems(matches);
             filteredSize = matches.size();
-            selected = filter;
         }
+        positionButtons();
     }
 
     private void replaceItems(List<ItemStack> items) {
@@ -182,6 +224,8 @@ public final class CreativeFilterBar {
     private static final class FilterButton extends AbstractButton {
         private final CreativeFilterBar bar;
         private Filter filter;
+        private Kind kind;
+        private Tooltip hint;
         private ItemStack icon = ItemStack.EMPTY;
 
         FilterButton(CreativeFilterBar bar) {
@@ -189,9 +233,22 @@ public final class CreativeFilterBar {
             this.bar = bar;
         }
 
+        void place(List<Rect2i> areas, Kind kind, Filter filter, int x, int y) {
+            if (x < 0 || y < 0 || y + HEIGHT > bar.screen.height) return;
+            this.kind = kind;
+            this.filter = filter;
+            icon = filter == null ? ItemStack.EMPTY : filter.createIcon();
+            setX(x);
+            setY(y);
+            setMessage(kind == Kind.ARROW ? bar.layout.title() : filter.label());
+            hint = Tooltip.create(filter == null ? getMessage() : filter.label());
+            visible = active = true;
+            areas.add(new Rect2i(x, y, WIDTH, HEIGHT));
+        }
+
         @Override
         public void onPress(InputWithModifiers input) {
-            bar.toggle(filter);
+            bar.toggle(kind, filter);
         }
 
         @Override
@@ -199,14 +256,48 @@ public final class CreativeFilterBar {
             defaultButtonNarrationText(output);
         }
 
+        private void drawDetachedTab(GuiGraphicsExtractor graphics, boolean selected) {
+            // 取原版左右页签各自封口的一半，去掉未选中贴图外侧的透明占位。
+            int inset = selected ? 0 : SPRITE_WIDTH - WIDTH;
+            int half = WIDTH / 2;
+            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, selected ? SELECTED_TAB : TAB, SPRITE_WIDTH, HEIGHT,
+                    inset, 0, getX(), getY(), half, HEIGHT);
+            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, selected ? SELECTED_RIGHT_TAB : RIGHT_TAB, SPRITE_WIDTH, HEIGHT,
+                    SPRITE_WIDTH - inset - half, 0, getX() + half, getY(), half, HEIGHT);
+        }
+
         @Override
         protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-            if (filter == null || icon.isEmpty()) return;
-            boolean selected = filter == bar.selected;
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, selected ? SELECTED_TAB : TAB, getX(), getY(), SPRITE_WIDTH, HEIGHT);
-            int iconX = getX() + (selected ? 6 : 8);
+            // 鼠标悬停沿用创造栏页签的光标定位，键盘聚焦保留原版按钮定位。
+            setTooltip(isHovered() ? null : hint);
+            if (isHovered()) {
+                graphics.setTooltipForNextFrame(Minecraft.getInstance().font, filter == null ? getMessage() : filter.label(), mouseX, mouseY);
+            }
+            boolean selected = switch (kind) {
+                case TYPE -> filter == bar.selected;
+                case GROUP -> filter == bar.group;
+                case ARROW -> bar.expanded || filter != null;
+            };
+            boolean attached = kind == Kind.TYPE && getX() + WIDTH == bar.screen.getLeftPos();
+            if (attached) {
+                graphics.blitSprite(RenderPipelines.GUI_TEXTURED, selected ? SELECTED_TAB : TAB, getX(), getY(), SPRITE_WIDTH, HEIGHT);
+            } else {
+                drawDetachedTab(graphics, selected);
+            }
+            int iconX = getX() + (attached && !selected ? 8 : 6);
             int iconY = getY() + 6;
+            boolean showGroupIcon = kind == Kind.ARROW && filter != null && !bar.expanded;
+            if (showGroupIcon) iconX = getX() + 10;
             if (isFocused()) graphics.outline(iconX - 1, iconY - 1, 18, 18, 0xFFFFFFFF);
+            if (kind == Kind.ARROW) {
+                // 左右两列分别用于展开和收起。已选分组时用下排的小箭头给物品图标留位。
+                int u = bar.expanded ? 16 : 0;
+                if (!showGroupIcon) {
+                    graphics.blit(RenderPipelines.GUI_TEXTURED, ARROWS, iconX, iconY, u, 0, 16, 16, 16, 16, 32, 26);
+                    return;
+                }
+                graphics.blit(RenderPipelines.GUI_TEXTURED, ARROWS, getX() + 2, iconY + 3, u, 16, 8, 10, 8, 10, 32, 26);
+            }
             graphics.item(icon, iconX, iconY);
         }
     }
