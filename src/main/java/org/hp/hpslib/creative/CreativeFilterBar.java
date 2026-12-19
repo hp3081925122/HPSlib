@@ -18,13 +18,14 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.CreativeTabsScreenPage;
 import org.hp.hpslib.Hpslib;
 import org.hp.hpslib.creative.HpsCreativeTabFilters.Filter;
 import org.hp.hpslib.creative.HpsCreativeTabFilters.Layout;
 
-/** 按钮和筛选状态随界面一起释放，不在全局保存屏幕或玩家物品。 */
+/** 跨界面只记住已注册的筛选条件，按钮和物品列表随界面释放。 */
 @EventBusSubscriber(modid = Hpslib.MOD_ID, value = Dist.CLIENT)
 public final class CreativeFilterBar {
     private static final ResourceLocation TAB = ResourceLocation.withDefaultNamespace("advancements/tab_left_middle");
@@ -35,7 +36,12 @@ public final class CreativeFilterBar {
             Hpslib.MOD_ID, "textures/gui/creative_filter_arrows.png");
     // 原版侧标签有四列像素与容器边框衔接，这部分不占用容器内的点击区域。
     private static final int WIDTH = 28, HEIGHT = 28, SPRITE_WIDTH = 32, STEP = HEIGHT + 1, TOP = 16;
+    private static final int TAB_INSET = SPRITE_WIDTH - WIDTH;
+    private static final int ARROW_WIDTH = WIDTH - TAB_INSET;
     private enum Kind { TYPE, ARROW, GROUP }
+    private record Selection(Layout layout, Filter type, Filter group) {}
+    private static Selection lastSelection;
+
     private final CreativeModeInventoryScreen screen;
     private final List<FilterButton> buttons = new ArrayList<>();
     private List<Rect2i> bounds = List.of();
@@ -52,6 +58,11 @@ public final class CreativeFilterBar {
 
     private CreativeFilterBar(CreativeModeInventoryScreen screen) {
         this.screen = screen;
+    }
+
+    @SubscribeEvent
+    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        lastSelection = null;
     }
 
     @SubscribeEvent
@@ -135,14 +146,23 @@ public final class CreativeFilterBar {
         if (tab == current && page == currentPage && !rebuilt) return;
         // NeoForge 翻页箭头只切换页签栏，不会同时切换物品列表。
         if (tab == current && filtering && !rebuilt) replaceItems(unfiltered);
-        selected = null;
-        group = null;
+        if (page != null && page != currentPage) lastSelection = null;
         expanded = false;
         unfiltered = List.of();
         tabContents = null;
         tab = current;
         page = currentPage;
         layout = page.getVisibleTabs().contains(tab) ? HpsCreativeTabFilters.filtersFor(tab) : null;
+        // 每个标签页只注册一次布局。重开时用新界面的完整列表恢复两层筛选。
+        if (lastSelection != null && lastSelection.layout() == layout) {
+            selected = lastSelection.type();
+            group = lastSelection.group();
+            applyFilters();
+        } else {
+            lastSelection = null;
+            selected = null;
+            group = null;
+        }
         positionButtons();
     }
 
@@ -164,12 +184,12 @@ public final class CreativeFilterBar {
             if (!layout.groups().isEmpty()) {
                 int index = layout.types().size();
                 int y = Math.max(0, top - HEIGHT);
-                int arrowX = left - 1;
+                int arrowX = screen.getGuiLeft() - ARROW_WIDTH;
                 buttons.get(index++).place(visible, Kind.ARROW, group, arrowX, y);
                 if (expanded) {
                     int groupRows = Math.max(1, (screen.height - y + 1) / STEP);
                     for (int i = 0; i < layout.groups().size(); i++) {
-                        int x = arrowX - (1 + i / groupRows) * (WIDTH + 1);
+                        int x = left - 1 - (1 + i / groupRows) * (WIDTH + 1);
                         buttons.get(index++).place(visible, Kind.GROUP, layout.groups().get(i),
                                 x, y + (i % groupRows) * STEP);
                     }
@@ -189,26 +209,32 @@ public final class CreativeFilterBar {
             positionButtons();
             return;
         }
-        if (selected == null && group == null) {
-            // 两层筛选共享首次点击前的完整顺序，切换其中一层时不在旧结果上继续删减。
-            unfiltered = List.copyOf(screen.getMenu().items);
-            tabContents = tab.getDisplayItems();
-        }
         expanded = false;
         if (kind == Kind.GROUP) group = group == filter ? null : filter;
         else selected = selected == filter ? null : filter;
         if (selected == null && group == null) {
+            lastSelection = null;
             replaceItems(unfiltered);
             unfiltered = List.of();
             tabContents = null;
         } else {
-            List<ItemStack> matches = unfiltered.stream()
-                    .filter(stack -> group == null || group.matches().test(stack))
-                    .filter(stack -> selected == null || selected.matches().test(stack)).toList();
-            replaceItems(matches);
-            filteredSize = matches.size();
+            lastSelection = new Selection(layout, selected, group);
+            applyFilters();
         }
         positionButtons();
+    }
+
+    private void applyFilters() {
+        if (tabContents == null) {
+            // 两层筛选共享完整顺序，切换其中一层时不在旧结果上继续删减。
+            unfiltered = List.copyOf(screen.getMenu().items);
+            tabContents = tab.getDisplayItems();
+        }
+        List<ItemStack> matches = unfiltered.stream()
+                .filter(stack -> group == null || group.matches().test(stack))
+                .filter(stack -> selected == null || selected.matches().test(stack)).toList();
+        replaceItems(matches);
+        filteredSize = matches.size();
     }
 
     private void replaceItems(List<ItemStack> items) {
@@ -234,12 +260,13 @@ public final class CreativeFilterBar {
             if (x < 0 || y < 0 || y + HEIGHT > bar.screen.height) return;
             this.kind = kind;
             this.filter = filter;
+            setWidth(kind == Kind.ARROW ? ARROW_WIDTH : WIDTH);
             setX(x);
             setY(y);
             setMessage(kind == Kind.ARROW ? bar.layout.title() : filter.label());
             hint = Tooltip.create(filter == null ? getMessage() : filter.label());
             visible = active = true;
-            areas.add(new Rect2i(x, y, WIDTH, HEIGHT));
+            areas.add(new Rect2i(x, y, getWidth(), HEIGHT));
         }
 
         @Override
@@ -254,8 +281,8 @@ public final class CreativeFilterBar {
 
         private void drawDetachedTab(GuiGraphics graphics, boolean selected) {
             // 取原版左右页签各自封口的一半，去掉未选中贴图外侧的透明占位。
-            int inset = selected ? 0 : SPRITE_WIDTH - WIDTH;
-            int half = WIDTH / 2;
+            int inset = selected ? 0 : TAB_INSET;
+            int half = getWidth() / 2;
             graphics.blitSprite(selected ? SELECTED_TAB : TAB, SPRITE_WIDTH, HEIGHT,
                     inset, 0, getX(), getY(), half, HEIGHT);
             graphics.blitSprite(selected ? SELECTED_RIGHT_TAB : RIGHT_TAB, SPRITE_WIDTH, HEIGHT,
@@ -280,11 +307,14 @@ public final class CreativeFilterBar {
             } else {
                 drawDetachedTab(graphics, selected);
             }
-            int iconX = getX() + (attached && !selected ? 8 : 6);
+            int iconX = getX() + (attached && !selected ? 8 : (getWidth() - 16) / 2);
             int iconY = getY() + 6;
             boolean showGroupIcon = kind == Kind.ARROW && filter != null && !bar.expanded;
-            if (showGroupIcon) iconX = getX() + 10;
-            if (isFocused()) graphics.renderOutline(iconX - 1, iconY - 1, 18, 18, 0xFFFFFFFF);
+            if (isFocused()) {
+                int focusX = showGroupIcon ? getX() + 1 : iconX - 1;
+                int focusWidth = showGroupIcon ? getWidth() - 2 : 18;
+                graphics.renderOutline(focusX, iconY - 1, focusWidth, 18, 0xFFFFFFFF);
+            }
             if (kind == Kind.ARROW) {
                 // 左右两列分别用于展开和收起。已选分组时用下排的小箭头给物品图标留位。
                 int u = bar.expanded ? 16 : 0;
@@ -293,6 +323,13 @@ public final class CreativeFilterBar {
                     return;
                 }
                 graphics.blit(ARROWS, getX() + 2, iconY + 3, u, 16, 8, 10, 32, 26);
+                // 小箭头和分组图标共用缩窄后的页签，两边各留两像素。
+                graphics.pose().pushPose();
+                graphics.pose().translate(getX() + 10, iconY + 2, 0);
+                graphics.pose().scale(0.75F, 0.75F, 1.0F);
+                graphics.renderItem(filter.icon(), 0, 0);
+                graphics.pose().popPose();
+                return;
             }
             graphics.renderItem(filter.icon(), iconX, iconY);
         }
