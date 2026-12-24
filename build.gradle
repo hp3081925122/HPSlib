@@ -139,6 +139,7 @@ tasks.named('check') { dependsOn 'compileDependencyBootstrapJava' }
 
 // 普通游戏层不暴露加载器实现。只有安装了新协议附属才会加载这些类。
 tasks.named('jar', Jar) {
+    manifest { attributes('HPSlib-Forge-Toml': 'true') }
     into('META-INF/hpslib/runtime/v1/26.2-neoforge') {
         from sourceSets.dependencyBootstrap.output
     }

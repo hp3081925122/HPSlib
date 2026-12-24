@@ -22,7 +22,7 @@
 
 新协议附属需要玩家安装 HPSlib 1.11.0 或兼容的新版本。可按规则放宽指定模组的前置依赖、排除原包、读取本地资源。单装 HPSlib 不会触发这些操作。旧版自带实现的附属继续按旧方式运行。
 
-详见[接入步骤与示例](DependencyBootstrap.md)。
+从 1.11.1 起，NeoForge 还能匹配用 SHA-256 锁定的旧版 Forge 原包。详见[接入步骤与示例](DependencyBootstrap.md)。
 
 ## 公开 API 模块
 

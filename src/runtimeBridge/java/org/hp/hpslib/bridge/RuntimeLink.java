@@ -23,7 +23,7 @@ final class RuntimeLink extends ClassLoader {
                 locators = (Object[]) loader.loadClass("org.hp.hpslib.bootstrap.RuntimeProvider")
                         .getMethod("connect", Class.class).invoke(null, RuntimeLink.class);
             } catch (ReflectiveOperationException | IOException | LinkageError error) {
-                throw new IllegalStateException("__OWNER__ requires HPSlib 1.11.0+ (26.2-neoforge) in mods/", error);
+                throw new IllegalStateException("__OWNER__ requires HPSlib __MIN_VERSION__+ (26.2-neoforge) in mods/", error);
             }
         }
         return locators[index];
@@ -55,6 +55,11 @@ final class RuntimeLink extends ClassLoader {
             }
             try (var jar = new JarFile(found.toFile(), false)) {
                 if (!provider(jar)) throw new IOException("Invalid HPSlib runtime " + found);
+                // 先核对旧版清单支持，避免把库版本不匹配误报为原包损坏。
+                if ("true".equals("__FORGE_TOML__") && (jar.getManifest() == null ||
+                        !"true".equals(jar.getManifest().getMainAttributes().getValue("HPSlib-Forge-Toml")))) {
+                    throw new IOException("HPSlib lacks Forge archive support: " + found);
+                }
                 String prefix = ROOT + "org/hp/hpslib/bootstrap/";
                 for (var entry : jar.stream().filter(e -> e.getName().startsWith(prefix)
                         && e.getName().endsWith(".class")).toList()) {
