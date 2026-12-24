@@ -80,6 +80,7 @@ public final class ModExclusionBootstrap implements IModFileCandidateLocator {
         var exclusive = new HashMap<String, String>();
         var dependents = new HashMap<String, String>();
         Set<String> wanted = new HashSet<>();
+        Set<String> pinned = new HashSet<>();
         for (var path : jars) {
             try (var jar = new JarFile(path.toFile(), false)) {
                 var config = RuntimeProvider.read(jar);
@@ -89,6 +90,7 @@ public final class ModExclusionBootstrap implements IModFileCandidateLocator {
                 if (!config.target().isEmpty()) claim(dependents, config.target(), config.owner());
                 for (var rule : config.rules()) {
                     wanted.add(rule.target());
+                    if (!rule.sha256().isEmpty()) pinned.add(rule.target());
                     if (!rule.whenPresent().isEmpty()) wanted.add(rule.whenPresent());
                     if (rule.exclude()) claim(exclusive, rule.target(), config.owner());
                 }
@@ -101,14 +103,20 @@ public final class ModExclusionBootstrap implements IModFileCandidateLocator {
             if (dependents.containsKey(id)) throw new IOException("Conflicting HPSlib rules for " + id
                     + " from " + exclusive.get(id) + " and " + dependents.get(id));
         }
-        LOGGER.info("HPSlib runtime 1.11.0 shared discovery for {}", owners);
+        LOGGER.info("HPSlib runtime 1.11.1 shared discovery for {}", owners);
         Map<String, List<Candidate>> index = new HashMap<>();
-        if (!wanted.isEmpty()) for (Path path : jars) inspect(path, wanted, index);
+        // 旧 Forge 文件仅作为锁定哈希的原包候选，不能满足 NeoForge 的条件模组检查。
+        Map<String, List<Candidate>> legacy = new HashMap<>();
+        if (!wanted.isEmpty()) for (Path path : jars) inspect(path, wanted, pinned, index, legacy);
         var choices = new java.util.LinkedHashMap<Selection, Path>();
         for (var config : configs) {
             for (var rule : config.rules()) {
                 System.clearProperty(key(config.owner(), rule));
                 var candidates = index.getOrDefault(rule.target(), List.of());
+                if (!rule.sha256().isEmpty() && legacy.containsKey(rule.target())) {
+                    candidates = new ArrayList<>(candidates);
+                    candidates.addAll(legacy.get(rule.target()));
+                }
                 boolean valid = candidates.size() == 1 && !candidates.get(0).protectedJar()
                         && (rule.whenPresent().isEmpty() || index.containsKey(rule.whenPresent()))
                         && matches(rule, candidates.get(0));
@@ -147,9 +155,14 @@ public final class ModExclusionBootstrap implements IModFileCandidateLocator {
         return "hpslib.original." + owner + "." + rule.target();
     }
 
-    private static void inspect(Path file, Set<String> wanted, Map<String, List<Candidate>> index) {
+    private static void inspect(Path file, Set<String> nativeIds, Set<String> pinned,
+                                Map<String, List<Candidate>> nativeIndex, Map<String, List<Candidate>> legacy) {
         try (JarFile jar = new JarFile(file.toFile(), false)) {
             var metadata = jar.getJarEntry(TOML);
+            boolean forge = metadata == null;
+            if (forge && !pinned.isEmpty()) metadata = jar.getJarEntry("META-INF/mods.toml");
+            var wanted = forge ? pinned : nativeIds;
+            var index = forge ? legacy : nativeIndex;
             if (metadata == null || metadata.getSize() > 1024 * 1024) return;
             String text;
             try (var stream = jar.getInputStream(metadata)) {

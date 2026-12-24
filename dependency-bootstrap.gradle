@@ -30,10 +30,13 @@ def setup = {
             def services = new File(root, 'resources/META-INF/services')
             def rules = new File(root, 'resources/META-INF/hpslib/v1/1.21.1-neoforge/rules.properties')
             [source, services, rules.parentFile].each { it.mkdirs() }
+            def legacyForge = archiveRules.any { it.legacyForge }
             ['RuntimeLink', 'ArchiveLocator', 'AddonLocator'].each { name ->
                 def text = new File(templates, name + '.java').getText('UTF-8')
                 new File(source, name + '.java').setText(text.replace('package org.hp.hpslib.bridge;', "package ${namespace};")
-                        .replace('__OWNER__', addonId), 'UTF-8')
+                        .replace('__OWNER__', addonId)
+                        .replace('__FORGE_TOML__', legacyForge.toString())
+                        .replace('__MIN_VERSION__', legacyForge ? '1.11.1' : '1.11.0'), 'UTF-8')
             }
             new File(services, 'net.neoforged.neoforgespi.locating.IModFileCandidateLocator').setText("${namespace}.ArchiveLocator\n", 'UTF-8')
             new File(services, 'net.neoforged.neoforgespi.locating.IDependencyLocator').setText("${namespace}.AddonLocator\n", 'UTF-8')
@@ -87,10 +90,11 @@ ext.hpsDependencyBootstrap = { Map rule ->
 }
 
 def registerArchive = { Map options, boolean exclude ->
-    def r = [marker:'', versionRange:'', sha256:'', whenPresent:'', requiredFile:''] + options
-    if ((options.keySet() - ['target', 'marker', 'versionRange', 'sha256', 'whenPresent', 'requiredFile']) ||
+    def r = [marker:'', versionRange:'', sha256:'', whenPresent:'', requiredFile:'', legacyForge:false] + options
+    if ((options.keySet() - ['target', 'marker', 'versionRange', 'sha256', 'whenPresent', 'requiredFile', 'legacyForge']) ||
             !validId(r.target) || r.target == addonId || archiveRules.any { it.target == r.target } ||
             (exclude && r.target == dependency.target) ||
+            !(r.legacyForge instanceof Boolean) || (r.legacyForge && !r.sha256) ||
             (r.requiredFile != '' && (!(r.requiredFile instanceof String) ||
                     !(r.requiredFile ==~ /[a-zA-Z0-9_+ .()\-]+\.jar/) || !r.sha256 || r.whenPresent)) ||
             (r.marker != ''  && !validMarker(r.marker)) ||
