@@ -34,6 +34,10 @@ public abstract class DependencyBootstrap extends AbstractJarFileDependencyLocat
         this.dependencies = Set.copyOf(dependencies);
     }
 
+    protected boolean hasSelectedArchive() {
+        return false;
+    }
+
     @Override
     public String name() {
         return "HPSlib dependency bootstrap (" + owner + ")";
@@ -67,7 +71,7 @@ public abstract class DependencyBootstrap extends AbstractJarFileDependencyLocat
                 }
             }
         }
-        if (match == null || required.isEmpty()) return List.of();
+        if ((match == null || required.isEmpty()) && !hasSelectedArchive()) return List.of();
 
         // 先验证附属游戏包，缺包或打包错误时保留原始依赖检查。
         try {
@@ -78,6 +82,7 @@ public abstract class DependencyBootstrap extends AbstractJarFileDependencyLocat
             }
             required.removeAll(present);
             if (required.isEmpty()) {
+                if (target.isEmpty() || match == null) return List.of(game.file());
                 LOGGER.info("[{}] Dependencies already present for {}, keeping original checks", owner, target);
             } else {
                 installParser(match, Set.copyOf(required));

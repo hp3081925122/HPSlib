@@ -20,3 +20,30 @@ hpsDependencyBootstrap(
 - 附属自行补齐缺失 API，并根据最终加载列表决定是否启用替代实现，兼顾稍后发现的嵌套前置。仅放宽检查可能导致缺类崩溃。
 - 在附属工程执行 `./gradlew hpsCompatJar`，分发 `build/libs` 下的完整包。`build/internal` 中的游戏包仅供嵌套使用。开发环境直接运行源码和启动器启动前的依赖预检不经过此服务。
 - HPSlib 工程可用 `./gradlew compileDependencyBootstrapJava` 独立编译发现层。升级 Forge 时需复核 `ModFile.parser` 和依赖的 `mandatory` 字段，并测试缺少前置、已装前置、其他模组仍强依赖三种情况。
+
+## 排除模组与读取原包资源（1.10.0 起）
+
+沿用上面的脚本和 `hpsCompatJar` 任务。按需添加以下声明，可各自使用、重复登记不同目标，也可和其他目标的 `hpsDependencyBootstrap` 组合。每个附属只应用一次脚本。
+
+```groovy
+hpsModExclusion(target: 'legacyalpha', marker: 'example/Legacy.class',
+        versionRange: '[1.0,2.0)', whenPresent: 'replacement')
+hpsOriginalArchive(target: 'legacybeta')
+```
+
+- `hpsModExclusion` 阻止匹配原包进入普通扫描，并允许读取其资源。`hpsOriginalArchive` 只选中资源来源，原模组仍会加载。仅使用这两项时，至少一条规则匹配才加载附属游戏包。
+- `target` 必填，精确匹配模组 ID。可选条件同时生效。建议填写入口类 `marker` 和 Maven 版本范围 `versionRange`，指定原版文件可加 64 位十六进制 `sha256`。`whenPresent` 以同目录原包清单中存在指定模组为准，不代表该模组已经启动。
+- 只扫描 `mods` 目录下有本加载器清单的独立常规 JAR，不跟随符号链接。重复目标、多模组包、包含嵌套依赖清单、模块描述、启动服务或核心模组声明的包跳过。其他模组声明的强依赖保持有效。其他定位器提前加载的文件、嵌套包和启动器预检不在排除范围内。
+- 读取接口在构建时生成到 `org.hp.hpslib.archive.addon_<附属ID>`，无需玩家额外安装 HPSlib。以附属 `examplefix` 为例，导入 `org.hp.hpslib.archive.addon_examplefix.OriginalArchive`，在允许抛出 `IOException` 的方法中调用。
+
+```java
+if (OriginalArchive.available("legacyalpha")) {
+    try (var original = OriginalArchive.open("legacyalpha")) {
+        for (String path : original.list("assets/legacyalpha/models/")) {
+            byte[] model = original.read(path);
+        }
+    }
+}
+```
+
+仅能读取 `assets/`、`data/` 和 `pack.mcmeta`。可用 `contains(path)` 检查资源。`read(path)` 限制单文件 64 MiB，大文件用 `openStream(path)` 并及时关闭。资源不会自动注册到资源管理器，原包的类不会通过读取接口执行。避免在渲染帧或每个 tick 重复开包。
