@@ -27,22 +27,19 @@ import java.util.Map;
 import java.util.Set;
 import java.util.jar.JarFile;
 
-/** 在常规模组目录扫描前匹配独立文件。每个附属的定位器拥有独立命名空间。 */
-public abstract class ModExclusionBootstrap implements IModFileCandidateLocator {
+/** 在常规模组目录扫描前匹配独立文件。所有启用的附属共享一次匹配。 */
+public final class ModExclusionBootstrap implements IModFileCandidateLocator {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final String TOML = "META-INF/neoforge.mods.toml";
     private final String owner;
-    private final List<Rule> rules;
-    protected static boolean selected;
 
-    protected record Rule(String target, String marker, String versionRange, String sha256,
-                          String whenPresent, boolean exclude) {}
+    record Rule(String target, String marker, String versionRange, String sha256,
+                          String whenPresent, boolean exclude, String requiredFile) {}
 
     private record Candidate(Path file, String version, boolean protectedJar) {}
 
-    protected ModExclusionBootstrap(String owner, Rule... rules) {
+    ModExclusionBootstrap(String owner) {
         this.owner = owner;
-        this.rules = List.of(rules);
     }
 
     @Override
@@ -60,61 +57,93 @@ public abstract class ModExclusionBootstrap implements IModFileCandidateLocator 
         boolean apply(Path path) throws ReflectiveOperationException;
     }
 
+    // 不同附属的服务由不同模块加载。只共享字符串形式的选择结果，不跨加载器传递对象。
     private void discover(Exclude exclude) {
-        selected = false;
-        Set<String> wanted = new HashSet<>();
-        for (Rule rule : rules) {
-            System.clearProperty(key(rule));
-            wanted.add(rule.target());
-            if (!rule.whenPresent().isEmpty()) wanted.add(rule.whenPresent());
-        }
-        if (getClass().getResource("/META-INF/hpslib/" + owner + "/game.jar") == null) {
-            LOGGER.warn("[{}] Missing embedded game module, skipping archive selection", owner);
-            return;
-        }
-        Map<String, List<Candidate>> index = new HashMap<>();
-        try (var paths = Files.list(FMLPaths.MODSDIR.get())) {
-            paths.filter(p -> p.getFileName().toString().endsWith(".jar"))
-                    .filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
-                    .forEach(file -> inspect(file, wanted, index));
-        } catch (IOException | RuntimeException failure) {
-            LOGGER.warn("[{}] Cannot scan mod directory, keeping original files", owner, failure);
-            return;
-        }
-
-        for (Rule rule : rules) {
-            var candidates = index.getOrDefault(rule.target(), List.of());
-            if (candidates.isEmpty()) continue;
-            if (candidates.size() != 1 || candidates.get(0).protectedJar()) {
-                LOGGER.warn("[{}] Skipping ambiguous or protected archive for {}", owner, rule.target());
-                continue;
-            }
-            if (!rule.whenPresent().isEmpty() && !index.containsKey(rule.whenPresent())) continue;
-            var candidate = candidates.get(0);
-            Path file = candidate.file();
+        synchronized (System.getProperties()) {
+            if (System.getProperty(RuntimeProvider.KEY + owner) != null) return;
             try {
-                if (!matches(rule, candidate)) {
-                    LOGGER.info("[{}] Archive filters did not match {}", owner, file.getFileName());
-                    continue;
-                }
-                // 只在本次进程内向游戏层传递选中的文件，不更改原包或用户配置。
-                String descriptor = Files.size(file) + ":" + Files.getLastModifiedTime(file).toMillis()
-                        + ":" + file.toAbsolutePath();
-                if (rule.exclude() && !exclude.apply(file)) {
-                    LOGGER.warn("[{}] Archive already located, cannot exclude {}", owner, file.getFileName());
-                    continue;
-                }
-                System.setProperty(key(rule), descriptor);
-                selected = true;
-                LOGGER.info("[{}] {} original archive {} ({})", owner,
-                        rule.exclude() ? "Excluded" : "Selected", rule.target(), file.getFileName());
+                discoverAll(exclude);
             } catch (Exception failure) {
-                LOGGER.error("[{}] Cannot select archive {}", owner, file, failure);
+                throw new IllegalStateException("HPSlib compatibility discovery failed: " + failure.getMessage(), failure);
             }
         }
     }
 
-    private String key(Rule rule) {
+    private void discoverAll(Exclude exclude) throws Exception {
+        List<Path> jars;
+        try (var paths = Files.list(FMLPaths.MODSDIR.get())) {
+            jars = paths.filter(p -> p.getFileName().toString().endsWith(".jar"))
+                    .filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)).sorted().toList();
+        }
+        var configs = new ArrayList<RuntimeProvider.Config>();
+        var owners = new HashSet<String>();
+        var exclusive = new HashMap<String, String>();
+        var dependents = new HashMap<String, String>();
+        Set<String> wanted = new HashSet<>();
+        for (var path : jars) {
+            try (var jar = new JarFile(path.toFile(), false)) {
+                var config = RuntimeProvider.read(jar);
+                if (config == null) continue;
+                if (!owners.add(config.owner())) throw new IOException("Duplicate add-on " + config.owner());
+                configs.add(config);
+                if (!config.target().isEmpty()) claim(dependents, config.target(), config.owner());
+                for (var rule : config.rules()) {
+                    wanted.add(rule.target());
+                    if (!rule.whenPresent().isEmpty()) wanted.add(rule.whenPresent());
+                    if (rule.exclude()) claim(exclusive, rule.target(), config.owner());
+                }
+            } catch (java.util.zip.ZipException badZip) {
+                LOGGER.debug("Skipping unreadable file {}", path, badZip);
+            }
+        }
+        if (!owners.contains(owner)) throw new IOException("Missing active add-on " + owner);
+        for (String id : exclusive.keySet()) {
+            if (dependents.containsKey(id)) throw new IOException("Conflicting HPSlib rules for " + id
+                    + " from " + exclusive.get(id) + " and " + dependents.get(id));
+        }
+        LOGGER.info("HPSlib runtime 1.11.0 shared discovery for {}", owners);
+        Map<String, List<Candidate>> index = new HashMap<>();
+        if (!wanted.isEmpty()) for (Path path : jars) inspect(path, wanted, index);
+        var choices = new java.util.LinkedHashMap<Selection, Path>();
+        for (var config : configs) {
+            for (var rule : config.rules()) {
+                System.clearProperty(key(config.owner(), rule));
+                var candidates = index.getOrDefault(rule.target(), List.of());
+                boolean valid = candidates.size() == 1 && !candidates.get(0).protectedJar()
+                        && (rule.whenPresent().isEmpty() || index.containsKey(rule.whenPresent()))
+                        && matches(rule, candidates.get(0));
+                if (!rule.requiredFile().isEmpty() && (!valid ||
+                        !rule.requiredFile().equals(candidates.get(0).file().getFileName().toString()))) {
+                    throw new IOException(config.owner() + " requires exactly one unmodified mods/" + rule.requiredFile()
+                            + ". Remove duplicates and restore the original filename.");
+                }
+                if (valid) choices.put(new Selection(config.owner(), rule), candidates.get(0).file());
+                else if (!candidates.isEmpty()) LOGGER.info("[{}] Skipped protected, ambiguous or unmatched archive {}", config.owner(), rule.target());
+            }
+        }
+        Set<String> active = new HashSet<>();
+        for (var entry : choices.entrySet()) {
+            var selection = entry.getKey();
+            Rule rule = selection.rule();
+            Path file = entry.getValue();
+            String descriptor = Files.size(file) + ":" + Files.getLastModifiedTime(file).toMillis() + ":" + file.toAbsolutePath();
+            if (rule.exclude() && !exclude.apply(file)) throw new IOException("Archive already claimed: " + file);
+            System.setProperty(key(selection.owner(), rule), descriptor);
+            active.add(selection.owner());
+            LOGGER.info("[{}] {} original archive {} ({})", selection.owner(),
+                    rule.exclude() ? "Excluded" : "Selected", rule.target(), file.getFileName());
+        }
+        for (String name : owners) System.setProperty(RuntimeProvider.KEY + name, Boolean.toString(active.contains(name)));
+    }
+
+    private record Selection(String owner, Rule rule) {}
+
+    private static void claim(Map<String, String> claims, String id, String owner) throws IOException {
+        String old = claims.putIfAbsent(id, owner);
+        if (old != null) throw new IOException("Conflicting HPSlib rules for " + id + " from " + old + " and " + owner);
+    }
+
+    private static String key(String owner, Rule rule) {
         return "hpslib.original." + owner + "." + rule.target();
     }
 
