@@ -1,57 +1,89 @@
-// 在附属的 NeoForge ModDevGradle 工程末尾应用。普通 HPSlib 不注册发现服务。
-def template = new File(buildscript.sourceFile.parentFile,
-        'src/dependencyBootstrap/java/org/hp/hpslib/bootstrap/DependencyBootstrap.java')
+import java.nio.file.Files
 
-ext.hpsDependencyBootstrap = { Map rule ->
+// 按附属生成独立发现服务，普通 HPSlib 只携带可提取的源码。
+def templates = new File(buildscript.sourceFile.parentFile, 'src/dependencyBootstrap/java/org/hp/hpslib')
+def addonId = project.mod_id.toString()
+def archiveRules = []
+def dependency = [:]
+def protectedIds = ['minecraft', 'forge', 'neoforge', 'hpslib']
+def validId = { id -> id instanceof String && id ==~ /[a-z][a-z0-9_]{1,63}/ && !(id in protectedIds) }
+def validMarker = { path ->
+    path instanceof String && path ==~ /([a-zA-Z_$][a-zA-Z0-9_$]*\/)*[a-zA-Z_$][a-zA-Z0-9_$]*\.class/
+}
+def configured = false
+def setup = {
+    if (configured) return
     if (project.minecraft_version != '26.3' || !project.hasProperty('neo_version')) {
         throw new GradleException('此模块仅适用于 NeoForge 26.3')
     }
-    def addonId = project.mod_id.toString()
-    def target = rule.target
-    def marker = rule.marker
-    def ids = rule.dependencies
-    if (rule.keySet() != (['target', 'marker', 'dependencies'] as Set) ||
-            !(ids instanceof List) || ids.empty || ids.toSet().size() != ids.size()) {
-        throw new GradleException('请指定 target、marker 和非空且不重复的 dependencies 列表')
-    }
-    def protectedIds = ['minecraft', 'forge', 'neoforge', 'hpslib']
-    if (([addonId, target] + ids).any { !(it instanceof String) || !(it ==~ /[a-z][a-z0-9_]{1,63}/) || it in protectedIds } ||
-            addonId == target || addonId in ids || target in ids) {
-        throw new GradleException('附属、目标和前置必须使用不同的合法模组 ID，禁止修改平台和 HPSlib 依赖')
-    }
-    if (!(marker instanceof String) || !(marker ==~ /([a-zA-Z_$][a-zA-Z0-9_$]*\/)*[a-zA-Z_$][a-zA-Z0-9_$]*\.class/)) {
-        throw new GradleException('marker 必须为目标包内的入口类路径，例如 example/Example.class')
-    }
-
-    // 按附属隔离模块名、包名和资源，允许多个补丁并存。
+    if (!validId(addonId)) throw new GradleException('非法附属 ID')
+    configured = true
     def namespace = "org.hp.hpslib.bootstrap.addon_${addonId}"
+    def gameNamespace = "org.hp.hpslib.archive.addon_${addonId}"
     def generated = layout.buildDirectory.dir("generated/hpsDependencyBootstrap/${addonId}")
     def generate = tasks.register('generateHpsDependencyBootstrap') {
-        inputs.file(template)
-        inputs.properties(addonId: addonId, target: target, marker: marker, dependencies: ids)
+        inputs.dir(templates)
+        inputs.property('addonId', addonId)
+        inputs.property('dependency', providers.provider { dependency.toString() })
+        inputs.property('archives', providers.provider { archiveRules.toString() })
         outputs.dir(generated)
         doLast {
             def root = generated.get().asFile
             def source = new File(root, 'java/' + namespace.replace('.', '/'))
             def services = new File(root, 'resources/META-INF/services')
-            source.mkdirs()
-            services.mkdirs()
-            new File(source, 'DependencyBootstrap.java').setText(template.getText('UTF-8')
-                    .replace('package org.hp.hpslib.bootstrap;', "package ${namespace};"), 'UTF-8')
-            def required = ids.collect { '"' + it + '"' }.join(', ')
+            def api = new File(root, 'game/' + gameNamespace.replace('.', '/'))
+            [source, services, api].each { it.mkdirs() }
+            def copyClass = { name ->
+                def text = new File(templates, "bootstrap/${name}.java").getText('UTF-8')
+                new File(source, name + '.java').setText(text.replace('package org.hp.hpslib.bootstrap;', "package ${namespace};"), 'UTF-8')
+            }
+            copyClass('DependencyBootstrap')
+            def required = (dependency.dependencies ?: []).collect { '"' + it + '"' }.join(', ')
+            def hook = archiveRules ? '    @Override protected boolean hasSelectedArchive() { return ArchiveLocator.active(); }' : ''
             new File(source, 'AddonLocator.java').setText("""package ${namespace};
 
 public final class AddonLocator extends DependencyBootstrap {
     public AddonLocator() {
-        super("${addonId}", "${target}", "${marker}", java.util.Set.of(${required}));
+        super("${addonId}", "${dependency.target ?: ''}", "${dependency.marker ?: ''}", java.util.Set.of(${required}));
+    }
+${hook}
+}
+""", 'UTF-8')
+            new File(services, 'net.neoforged.neoforgespi.locating.IDependencyLocator').setText("${namespace}.AddonLocator\n", 'UTF-8')
+            def locator = new File(source, 'ArchiveLocator.java')
+            def service = new File(services, 'net.neoforged.neoforgespi.locating.IModFileCandidateLocator')
+            def reader = new File(api, 'OriginalArchive.java')
+            if (!archiveRules) {
+                // 增量构建切回纯依赖模式时清除旧入口。
+                [locator, service, reader, new File(source, 'ModExclusionBootstrap.java')].each {
+                    Files.deleteIfExists(it.toPath())
+                }
+                return
+            }
+            copyClass('ModExclusionBootstrap')
+            def entries = archiveRules.collect { r ->
+                """new Rule("${r.target}", "${r.marker}", "${r.versionRange}", "${r.sha256}", "${r.whenPresent}", ${r.exclude})"""
+            }.join(',\n                ')
+            locator.setText("""package ${namespace};
+
+public final class ArchiveLocator extends ModExclusionBootstrap {
+    public ArchiveLocator() {
+        super("${addonId}", ${entries});
+    }
+
+    static boolean active() {
+        return selected;
     }
 }
 """, 'UTF-8')
-            new File(services, 'net.neoforged.neoforgespi.locating.IDependencyLocator')
-                    .setText("${namespace}.AddonLocator\n", 'UTF-8')
+            service.setText("${namespace}.ArchiveLocator\n", 'UTF-8')
+            reader.setText(new File(templates, 'archive/OriginalArchive.java').getText('UTF-8')
+                    .replace('package org.hp.hpslib.archive;', "package ${gameNamespace};")
+                    .replace('__OWNER__', addonId), 'UTF-8')
         }
     }
-
+    sourceSets.main.java.srcDir(generate.map { generated.get().dir('game') })
+    tasks.named('compileJava') { dependsOn generate }
     def bootstrap = sourceSets.create('hpsBootstrap') {
         java.setSrcDirs([generated.map { it.dir('java') }])
         resources.setSrcDirs([generated.map { it.dir('resources') }])
@@ -77,3 +109,36 @@ public final class AddonLocator extends DependencyBootstrap {
     }
     tasks.named('assemble') { dependsOn bundled }
 }
+
+ext.hpsDependencyBootstrap = { Map rule ->
+    def ids = rule.dependencies
+    if (dependency || rule.keySet() != (['target', 'marker', 'dependencies'] as Set) ||
+            !(ids instanceof List) || ids.empty || ids.toSet().size() != ids.size()) {
+        throw new GradleException('请指定一个目标、入口类与非空且不重复的前置列表')
+    }
+    if (!validId(rule.target) || rule.target == addonId || !validMarker(rule.marker) ||
+            ids.any { !validId(it) || it == rule.target || it == addonId } ||
+            archiveRules.any { it.exclude && it.target == rule.target }) {
+        throw new GradleException('请检查去前置目标、入口类和前置 ID，目标不能同时被排除')
+    }
+    dependency.putAll(rule)
+    setup()
+}
+
+def registerArchive = { Map options, boolean exclude ->
+    def r = [marker:'', versionRange:'', sha256:'', whenPresent:''] + options
+    if ((options.keySet() - ['target', 'marker', 'versionRange', 'sha256', 'whenPresent']) ||
+            !validId(r.target) || r.target == addonId || archiveRules.any { it.target == r.target } ||
+            (exclude && r.target == dependency.target) ||
+            (r.marker != '' && !validMarker(r.marker)) ||
+            (r.whenPresent != '' && (!validId(r.whenPresent) || r.whenPresent in [r.target, addonId])) ||
+            !(r.sha256 instanceof String && (r.sha256.empty || r.sha256 ==~ /[a-fA-F0-9]{64}/)) ||
+            !(r.versionRange instanceof String && (r.versionRange.empty ||
+                    r.versionRange ==~ /[\[(][a-zA-Z0-9_.+,\-()\[\] ]+[\])]/))) {
+        throw new GradleException('请检查原包规则的唯一目标、类路径、版本范围、条件模组及 SHA-256')
+    }
+    archiveRules.add(r + [exclude:exclude])
+    setup()
+}
+ext.hpsModExclusion = { Map rule -> registerArchive(rule, true) }
+ext.hpsOriginalArchive = { Map rule -> registerArchive(rule, false) }
