@@ -92,6 +92,12 @@ minecraft {
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
+// 发现层只供附属构建时使用，不进入普通 HPSlib 的模组包。
+sourceSets {
+    dependencyBootstrap {}
+}
+tasks.named('check') { dependsOn 'compileDependencyBootstrapJava' }
+
 // 写入 Mixin refmap，供正式环境 EMI 可选 Mixin 加载使用。
 mixin {
     add sourceSets.main, "${project.mod_id}.refmap.json"
@@ -104,6 +110,8 @@ configurations {
 }
 
 dependencies {
+    dependencyBootstrapCompileOnly "org.slf4j:slf4j-api:2.0.1"
+    dependencyBootstrapCompileOnly "net.minecraftforge:fmlloader:${project.minecraft_version}-${project.forge_version}"
     minecraft "net.minecraftforge:forge:${project.minecraft_version}-${project.forge_version}"
 
     // JEI 编译依赖完整包（供库内统一封装内部接口），运行时仅在本库开发环境注入。
@@ -192,4 +200,12 @@ publishing {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
+}
+
+// 仅附带供开发者提取的源文件，避免服务在普通玩家环境被发现。
+tasks.named('jar', Jar) {
+    into('META-INF/hpslib/dependency-bootstrap') {
+        from('dependency-bootstrap.gradle', 'DependencyBootstrap.md')
+        from('src/dependencyBootstrap/java') { into 'src/dependencyBootstrap/java' }
+    }
 }
