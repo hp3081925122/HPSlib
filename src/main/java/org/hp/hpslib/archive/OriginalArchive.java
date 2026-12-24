@@ -10,9 +10,9 @@ import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/** 每个附属在构建时获得独立的包名。按需打开，使用完毕后关闭。 */
+/** 按附属和目标模组共同定位已验证的原包。按需打开，使用完毕后关闭。 */
 public final class OriginalArchive implements AutoCloseable {
-    private static final String PREFIX = "hpslib.original.__OWNER__.";
+    private static final String PREFIX = "hpslib.original.";
     private final ZipFile zip;
 
     private OriginalArchive(ZipFile zip) {
@@ -20,12 +20,12 @@ public final class OriginalArchive implements AutoCloseable {
     }
 
     /** 判断发现阶段是否选中了这个原包。 */
-    public static boolean available(String target) {
-        return System.getProperty(key(target)) != null;
+    public static boolean available(String owner, String target) {
+        return System.getProperty(key(owner, target)) != null;
     }
 
-    public static OriginalArchive open(String target) throws IOException {
-        String selection = System.getProperty(key(target));
+    public static OriginalArchive open(String owner, String target) throws IOException {
+        String selection = System.getProperty(key(owner, target));
         if (selection == null) throw new FileNotFoundException("No selected archive for " + target);
         String[] fields = selection.split(":", 3);
         if (fields.length != 3) throw new IOException("Invalid archive selection");
@@ -38,9 +38,9 @@ public final class OriginalArchive implements AutoCloseable {
         return new OriginalArchive(new ZipFile(path.toFile()));
     }
 
-    private static String key(String target) {
-        if (!target.matches("[a-z][a-z0-9_]{1,63}")) throw new IllegalArgumentException("Invalid mod ID");
-        return PREFIX + target;
+    private static String key(String owner, String target) {
+        if (!owner.matches("[a-z][a-z0-9_]{1,63}") || !target.matches("[a-z][a-z0-9_]{1,63}")) throw new IllegalArgumentException("Invalid mod ID");
+        return PREFIX + owner + "." + target;
     }
 
     private static boolean allowed(String path) {

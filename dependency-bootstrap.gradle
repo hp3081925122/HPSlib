@@ -1,7 +1,5 @@
-import java.nio.file.Files
-
-// 按附属生成独立发现服务，普通 HPSlib 只携带可提取的源码。
-def templates = new File(buildscript.sourceFile.parentFile, 'src/dependencyBootstrap/java/org/hp/hpslib')
+// 按附属生成独立发现服务，所有公共实现由运行时安装的 HPSlib 提供。
+def templates = new File(buildscript.sourceFile.parentFile, 'src/runtimeBridge/java/org/hp/hpslib/bridge')
 def addonId = project.mod_id.toString()
 def archiveRules = []
 def dependency = [:]
@@ -19,8 +17,7 @@ def setup = {
     if (!validId(addonId)) throw new GradleException('非法附属 ID')
     configured = true
     def namespace = "org.hp.hpslib.bootstrap.addon_${addonId}"
-    def gameNamespace = "org.hp.hpslib.archive.addon_${addonId}"
-    def generated = layout.buildDirectory.dir("generated/hpsDependencyBootstrap/${addonId}")
+    def generated = layout.buildDirectory.dir("generated/hpsRuntimeBridge/${addonId}")
     def generate = tasks.register('generateHpsDependencyBootstrap') {
         inputs.dir(templates)
         inputs.property('addonId', addonId)
@@ -31,59 +28,23 @@ def setup = {
             def root = generated.get().asFile
             def source = new File(root, 'java/' + namespace.replace('.', '/'))
             def services = new File(root, 'resources/META-INF/services')
-            def api = new File(root, 'game/' + gameNamespace.replace('.', '/'))
-            [source, services, api].each { it.mkdirs() }
-            def copyClass = { name ->
-                def text = new File(templates, "bootstrap/${name}.java").getText('UTF-8')
-                new File(source, name + '.java').setText(text.replace('package org.hp.hpslib.bootstrap;', "package ${namespace};"), 'UTF-8')
+            def rules = new File(root, 'resources/META-INF/hpslib/v1/1.21.1-neoforge/rules.properties')
+            [source, services, rules.parentFile].each { it.mkdirs() }
+            ['RuntimeLink', 'ArchiveLocator', 'AddonLocator'].each { name ->
+                def text = new File(templates, name + '.java').getText('UTF-8')
+                new File(source, name + '.java').setText(text.replace('package org.hp.hpslib.bridge;', "package ${namespace};")
+                        .replace('__OWNER__', addonId), 'UTF-8')
             }
-            copyClass('DependencyBootstrap')
-            def required = (dependency.dependencies ?: []).collect { '"' + it + '"' }.join(', ')
-            def hook = archiveRules ? '    @Override protected boolean hasSelectedArchive() { return ArchiveLocator.active(); }' : ''
-            new File(source, 'AddonLocator.java').setText("""package ${namespace};
-
-public final class AddonLocator extends DependencyBootstrap {
-    public AddonLocator() {
-        super("${addonId}", "${dependency.target ?: ''}", "${dependency.marker ?: ''}", java.util.Set.of(${required}));
-    }
-${hook}
-}
-""", 'UTF-8')
+            new File(services, 'net.neoforged.neoforgespi.locating.IModFileCandidateLocator').setText("${namespace}.ArchiveLocator\n", 'UTF-8')
             new File(services, 'net.neoforged.neoforgespi.locating.IDependencyLocator').setText("${namespace}.AddonLocator\n", 'UTF-8')
-            def locator = new File(source, 'ArchiveLocator.java')
-            def service = new File(services, 'net.neoforged.neoforgespi.locating.IModFileCandidateLocator')
-            def reader = new File(api, 'OriginalArchive.java')
-            if (!archiveRules) {
-                // 增量构建切回纯依赖模式时清除旧入口。
-                [locator, service, reader, new File(source, 'ModExclusionBootstrap.java')].each {
-                    Files.deleteIfExists(it.toPath())
-                }
-                return
+            def lines = ["owner=${addonId}", "target=${dependency.target ?: ''}", "marker=${dependency.marker ?: ''}",
+                         "dependencies=${(dependency.dependencies ?: []).join(',')}", "count=${archiveRules.size()}"]
+            archiveRules.eachWithIndex { r, i ->
+                lines.add("rule.${i}=" + [r.target, r.marker, r.versionRange, r.sha256, r.whenPresent, r.exclude, r.requiredFile].join('|'))
             }
-            copyClass('ModExclusionBootstrap')
-            def entries = archiveRules.collect { r ->
-                """new Rule("${r.target}", "${r.marker}", "${r.versionRange}", "${r.sha256}", "${r.whenPresent}", ${r.exclude})"""
-            }.join(',\n                ')
-            locator.setText("""package ${namespace};
-
-public final class ArchiveLocator extends ModExclusionBootstrap {
-    public ArchiveLocator() {
-        super("${addonId}", ${entries});
-    }
-
-    static boolean active() {
-        return selected;
-    }
-}
-""", 'UTF-8')
-            service.setText("${namespace}.ArchiveLocator\n", 'UTF-8')
-            reader.setText(new File(templates, 'archive/OriginalArchive.java').getText('UTF-8')
-                    .replace('package org.hp.hpslib.archive;', "package ${gameNamespace};")
-                    .replace('__OWNER__', addonId), 'UTF-8')
+            rules.setText(lines.join('\n') + '\n', 'UTF-8')
         }
     }
-    sourceSets.main.java.srcDir(generate.map { generated.get().dir('game') })
-    tasks.named('compileJava') { dependsOn generate }
     def bootstrap = sourceSets.create('hpsBootstrap') {
         java.setSrcDirs([generated.map { it.dir('java') }])
         resources.setSrcDirs([generated.map { it.dir('resources') }])
@@ -126,11 +87,13 @@ ext.hpsDependencyBootstrap = { Map rule ->
 }
 
 def registerArchive = { Map options, boolean exclude ->
-    def r = [marker:'', versionRange:'', sha256:'', whenPresent:''] + options
-    if ((options.keySet() - ['target', 'marker', 'versionRange', 'sha256', 'whenPresent']) ||
+    def r = [marker:'', versionRange:'', sha256:'', whenPresent:'', requiredFile:''] + options
+    if ((options.keySet() - ['target', 'marker', 'versionRange', 'sha256', 'whenPresent', 'requiredFile']) ||
             !validId(r.target) || r.target == addonId || archiveRules.any { it.target == r.target } ||
             (exclude && r.target == dependency.target) ||
-            (r.marker != '' && !validMarker(r.marker)) ||
+            (r.requiredFile != '' && (!(r.requiredFile instanceof String) ||
+                    !(r.requiredFile ==~ /[a-zA-Z0-9_+ .()\-]+\.jar/) || !r.sha256 || r.whenPresent)) ||
+            (r.marker != ''  && !validMarker(r.marker)) ||
             (r.whenPresent != '' && (!validId(r.whenPresent) || r.whenPresent in [r.target, addonId])) ||
             !(r.sha256 instanceof String && (r.sha256.empty || r.sha256 ==~ /[a-fA-F0-9]{64}/)) ||
             !(r.versionRange instanceof String && (r.versionRange.empty ||

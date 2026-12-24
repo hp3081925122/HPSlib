@@ -162,16 +162,19 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
-// 启动层只在附属构建时编译，普通模组包不注册发现服务。
+// 服务层实现由附属按需连接，普通模组包不注册发现服务。
 sourceSets {
     dependencyBootstrap { compileClasspath = configurations.compileClasspath }
 }
 tasks.named('check') { dependsOn 'compileDependencyBootstrapJava' }
 
-// 仅附带供开发者提取的源文件，避免服务在普通玩家环境被发现。
+// 普通游戏层不暴露加载器实现。只有安装了新协议附属才会加载这些类。
 tasks.named('jar', Jar) {
+    into('META-INF/hpslib/runtime/v1/1.21.1-neoforge') {
+        from sourceSets.dependencyBootstrap.output
+    }
     into('META-INF/hpslib/dependency-bootstrap') {
         from('dependency-bootstrap.gradle', 'DependencyBootstrap.md')
-        from('src/dependencyBootstrap/java') { into 'src/dependencyBootstrap/java' }
+        from('src/runtimeBridge/java') { into 'src/runtimeBridge/java' }
     }
 }
