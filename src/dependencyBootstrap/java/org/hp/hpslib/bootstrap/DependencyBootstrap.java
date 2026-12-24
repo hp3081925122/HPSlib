@@ -23,23 +23,26 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** 只在附属的发现层使用。每个附属由构建脚本分配独立的包和资源路径。 */
-public abstract class DependencyBootstrap implements IDependencyLocator {
+/** 由运行时按附属建立独立定位器，嵌入游戏包由附属自身的模块提供。 */
+public final class DependencyBootstrap implements IDependencyLocator {
     private static final Logger LOGGER = LogUtils.getLogger();
     private final String owner;
     private final String target;
     private final String marker;
     private final Set<String> dependencies;
 
-    protected DependencyBootstrap(String owner, String target, String marker, Set<String> dependencies) {
-        this.owner = owner;
-        this.target = target;
-        this.marker = marker;
-        this.dependencies = Set.copyOf(dependencies);
+    private final Class<?> anchor;
+
+    DependencyBootstrap(Class<?> anchor, RuntimeProvider.Config config) {
+        this.anchor = anchor;
+        this.owner = config.owner();
+        this.target = config.target();
+        this.marker = config.marker();
+        this.dependencies = config.dependencies();
     }
 
-    protected boolean hasSelectedArchive() {
-        return false;
+    private boolean hasSelectedArchive() {
+        return Boolean.getBoolean(RuntimeProvider.KEY + owner);
     }
 
     @Override
@@ -83,6 +86,7 @@ public abstract class DependencyBootstrap implements IDependencyLocator {
                 relax(match.getModFileInfo(), required);
             }
         } catch (NoSuchAlgorithmException | IOException | RuntimeException failure) {
+            if (hasSelectedArchive()) throw new IllegalStateException("Cannot load selected add-on " + owner, failure);
             LOGGER.error("[{}] Cannot prepare dependency compatibility for {}, keeping original checks", owner, target, failure);
         }
     }
@@ -94,7 +98,7 @@ public abstract class DependencyBootstrap implements IDependencyLocator {
         Path temp = Files.createTempFile(cache, "hpslib-", ".tmp");
         try {
             var digest = MessageDigest.getInstance("SHA-256");
-            try (var input = getClass().getResourceAsStream(path)) {
+            try (var input = anchor.getResourceAsStream(path)) {
                 if (input == null) throw new IOException("Missing " + path);
                 try (var output = Files.newOutputStream(temp)) {
                     new DigestInputStream(input, digest).transferTo(output);

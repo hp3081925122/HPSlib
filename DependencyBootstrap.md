@@ -1,49 +1,50 @@
-# 定向放宽前置依赖（NeoForge 26.3）
+# 运行时兼容功能（NeoForge 26.3）
 
-附属可在构建时使用 [DependencyBootstrap](src/dependencyBootstrap/java/org/hp/hpslib/bootstrap/DependencyBootstrap.java)。普通 HPSlib 包不注册发现服务。只使用此构建模块时，玩家安装附属的完整包即可。若附属还调用了 HPSlib 的游戏 API，仍须声明 HPSlib 运行时依赖。
+自 1.11.0 起，新协议附属在运行时需要对应平台的 HPSlib 1.11.0 或兼容的新版本。附属只带发现入口、规则和自己的游戏模块。HPSlib 单独安装时不会注册这些发现服务。协议不变时，只更新 HPSlib 就能获得公共实现修复。1.10.0 及以前已打包的旧附属继续使用原实现，需要重新接入才能使用运行时版本。
 
-可直接提取发布包内 `META-INF/hpslib/dependency-bootstrap/` 的全部内容，将 `hpslibDir` 指向包含脚本的目录，也可使用对应版本的 HPSlib 源码。
+## 构建
 
-在附属的 NeoForge ModDevGradle 工程中配置 `mod_id`、`minecraft_version` 和 `neo_version`，在 `gradle.properties` 中将 `hpslibDir` 指向本文件所在目录，在 `build.gradle` 末尾加入以下示例。
+从对应版本 HPSlib 成品的 `META-INF/hpslib/dependency-bootstrap/` 提取全部文件到 `hpslibDir`，也可指定对应分支源码目录。将 `hpslibJar` 指向完整 HPSlib 成品。设置 `mod_id`、`minecraft_version` 和 `neo_version`。在 `build.gradle` 里选用下列规则，目标和标记类必须对应实际原包。
 
 ```groovy
+dependencies { compileOnly files(hpslibJar) }
 apply from: file("${hpslibDir}/dependency-bootstrap.gradle")
-hpsDependencyBootstrap(
-    target: 'dummmmmmy',
-    marker: 'net/mehvahdjukaar/dummmmmmy/Dummmmmmy.class',
-    dependencies: ['moonlight']
-)
+
+hpsDependencyBootstrap(target: 'dummmmmmy', marker: 'net/mehvahdjukaar/dummmmmmy/Dummmmmmy.class', dependencies: ['moonlight'])
+hpsModExclusion(target: 'legacyalpha', marker: 'example/Entry.class', versionRange: '[1.0,2.0)')
+hpsOriginalArchive(target: 'legacybeta', whenPresent: 'examplehelper')
 ```
 
-- 每个附属指定一个目标和一个或多个前置 ID。目标 ID、包内入口类路径和强制依赖同时匹配时，NeoForge 才加载附属的游戏模块。已有同类发现服务的工程需替换旧入口及其外层打包任务。
-- 对发现阶段未找到的指定前置，只把目标声明中的 `REQUIRED` 改为 `OPTIONAL`。其他模组的依赖、版本范围、加载顺序、适用端和磁盘原包保持原样。禁止匹配通配符、Minecraft、加载器和 HPSlib。
-- 附属自行补齐缺失 API，并根据最终加载列表决定是否启用替代实现，兼顾稍后发现的嵌套前置。仅放宽检查可能导致缺类崩溃。
-- 在附属工程执行 `./gradlew hpsCompatJar`，分发 `build/libs` 下的完整包。`build/internal` 中的游戏包仅供嵌套使用。开发环境直接运行源码和启动器启动前的依赖预检不经过此服务。
-- HPSlib 工程可用 `./gradlew compileDependencyBootstrapJava` 独立编译发现层。升级 NeoForge 时需复核 依赖的 `type` 字段，并测试缺少前置、已装前置、其他模组仍强依赖三种情况。
+在 `META-INF/neoforge.mods.toml` 添加必需依赖，将 `examplefix` 换成附属 ID。发布时为 CurseForge 设置 HPSlib 必需关系。运行 `gradlew hpsCompatJar`，分发 `build/libs` 的完整包。HPSlib 和附属都需要作为独立 JAR 放入 `mods/` 根目录。
 
-## 排除模组与读取原包资源（1.10.0 起）
-
-沿用上面的脚本和 `hpsCompatJar` 任务。按需添加以下声明，可各自使用、重复登记不同目标，也可和其他目标的 `hpsDependencyBootstrap` 组合。每个附属只应用一次脚本。
-
-```groovy
-hpsModExclusion(target: 'legacyalpha', marker: 'example/Legacy.class',
-        versionRange: '[1.0,2.0)', whenPresent: 'replacement')
-hpsOriginalArchive(target: 'legacybeta')
+```toml
+[[dependencies.examplefix]]
+modId="hpslib"
+type="required"
+versionRange="[1.11.0,)"
+ordering="AFTER"
+side="BOTH"
 ```
 
-- `hpsModExclusion` 阻止匹配原包进入普通扫描，并允许读取其资源。`hpsOriginalArchive` 只选中资源来源，原模组仍会加载。仅使用这两项时，至少一条规则匹配才加载附属游戏包。
-- `target` 必填，精确匹配模组 ID。可选条件同时生效。建议填写入口类 `marker` 和 Maven 版本范围 `versionRange`，指定原版文件可加 64 位十六进制 `sha256`。`whenPresent` 以同目录原包清单中存在指定模组为准，不代表该模组已经启动。
-- 只扫描 `mods` 目录下有本加载器清单的独立常规 JAR，不跟随符号链接。重复目标、多模组包、包含嵌套依赖清单、模块描述、启动服务或核心模组声明的包跳过。其他模组声明的强依赖保持有效。其他定位器提前加载的文件、嵌套包和启动器预检不在排除范围内。
-- 读取接口在构建时生成到 `org.hp.hpslib.archive.addon_<附属ID>`，无需玩家额外安装 HPSlib。以附属 `examplefix` 为例，导入 `org.hp.hpslib.archive.addon_examplefix.OriginalArchive`，在允许抛出 `IOException` 的方法中调用。
+## 规则
+
+- `hpsDependencyBootstrap` 只放宽匹配目标当前缺失的指定强制依赖，保留版本范围、顺序和适用端。附属负责替代接口、Mixin 和行为兼容。其他模组的前置检查保持开启。
+- `hpsModExclusion` 排除整个匹配文件并允许只读访问。`hpsOriginalArchive` 只选取资源，保持原模组运行。两者可选 `marker`、`versionRange`、`sha256` 和 `whenPresent`。原包必须存在时同时指定 `requiredFile` 原文件名与 `sha256`，勿同时使用 `whenPresent`。
+- 同一目标只能有一个排除者，不能同时排除和放宽前置。不同附属可只读同一原包。重复声明同一目标的前置处理会报冲突。必需原包缺失、重复或校验失败时启动报错。可选条件不匹配则跳过。仅当命中任一原包规则或目标声明指定前置时才提交附属游戏模块。
+- 仅匹配顶层独立 JAR，跳过多模组包、含服务或嵌套声明的受保护包。启动器的独立预检、其他定位器提前加载的原包需要单独处理。验证时使用正式发布包，并测试缺包、混装、无附属和冲突场景。
+
+## 资源读取
+
+导入 `org.hp.hpslib.archive.OriginalArchive`。在可抛出 `IOException` 的方法中传入附属 ID 和原包 ID。
 
 ```java
-if (OriginalArchive.available("legacyalpha")) {
-    try (var original = OriginalArchive.open("legacyalpha")) {
-        for (String path : original.list("assets/legacyalpha/models/")) {
-            byte[] model = original.read(path);
+if (OriginalArchive.available("examplefix", "legacyalpha")) {
+    try (var archive = OriginalArchive.open("examplefix", "legacyalpha")) {
+        for (String path : archive.list("assets/legacyalpha/models/")) {
+            byte[] model = archive.read(path);
         }
     }
 }
 ```
 
-仅能读取 `assets/`、`data/` 和 `pack.mcmeta`。可用 `contains(path)` 检查资源。`read(path)` 限制单文件 64 MiB，大文件用 `openStream(path)` 并及时关闭。资源不会自动注册到资源管理器，原包的类不会通过读取接口执行。避免在渲染帧或每个 tick 重复开包。
+只读范围是 `assets/`、`data/` 和 `pack.mcmeta`。可用 `contains(path)` 检查资源。`read(path)` 限制单文件 64 MiB，大文件用 `openStream(path)` 并及时关闭。附属负责白名单、格式转换和资源包挂载。避免每帧或每刻反复开包。
