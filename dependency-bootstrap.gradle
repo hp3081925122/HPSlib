@@ -1,0 +1,79 @@
+// 在附属的 NeoForge ModDevGradle 工程末尾应用。普通 HPSlib 不注册发现服务。
+def template = new File(buildscript.sourceFile.parentFile,
+        'src/dependencyBootstrap/java/org/hp/hpslib/bootstrap/DependencyBootstrap.java')
+
+ext.hpsDependencyBootstrap = { Map rule ->
+    if (project.minecraft_version != '1.21.1' || !project.hasProperty('neo_version')) {
+        throw new GradleException('此模块仅适用于 NeoForge 1.21.1')
+    }
+    def addonId = project.mod_id.toString()
+    def target = rule.target
+    def marker = rule.marker
+    def ids = rule.dependencies
+    if (rule.keySet() != (['target', 'marker', 'dependencies'] as Set) ||
+            !(ids instanceof List) || ids.empty || ids.toSet().size() != ids.size()) {
+        throw new GradleException('请指定 target、marker 和非空且不重复的 dependencies 列表')
+    }
+    def protectedIds = ['minecraft', 'forge', 'neoforge', 'hpslib']
+    if (([addonId, target] + ids).any { !(it instanceof String) || !(it ==~ /[a-z][a-z0-9_]{1,63}/) || it in protectedIds } ||
+            addonId == target || addonId in ids || target in ids) {
+        throw new GradleException('附属、目标和前置必须使用不同的合法模组 ID，禁止修改平台和 HPSlib 依赖')
+    }
+    if (!(marker instanceof String) || !(marker ==~ /([a-zA-Z_$][a-zA-Z0-9_$]*\/)*[a-zA-Z_$][a-zA-Z0-9_$]*\.class/)) {
+        throw new GradleException('marker 必须为目标包内的入口类路径，例如 example/Example.class')
+    }
+
+    // 按附属隔离模块名、包名和资源，允许多个补丁并存。
+    def namespace = "org.hp.hpslib.bootstrap.addon_${addonId}"
+    def generated = layout.buildDirectory.dir("generated/hpsDependencyBootstrap/${addonId}")
+    def generate = tasks.register('generateHpsDependencyBootstrap') {
+        inputs.file(template)
+        inputs.properties(addonId: addonId, target: target, marker: marker, dependencies: ids)
+        outputs.dir(generated)
+        doLast {
+            def root = generated.get().asFile
+            def source = new File(root, 'java/' + namespace.replace('.', '/'))
+            def services = new File(root, 'resources/META-INF/services')
+            source.mkdirs()
+            services.mkdirs()
+            new File(source, 'DependencyBootstrap.java').setText(template.getText('UTF-8')
+                    .replace('package org.hp.hpslib.bootstrap;', "package ${namespace};"), 'UTF-8')
+            def required = ids.collect { '"' + it + '"' }.join(', ')
+            new File(source, 'AddonLocator.java').setText("""package ${namespace};
+
+public final class AddonLocator extends DependencyBootstrap {
+    public AddonLocator() {
+        super("${addonId}", "${target}", "${marker}", java.util.Set.of(${required}));
+    }
+}
+""", 'UTF-8')
+            new File(services, 'net.neoforged.neoforgespi.locating.IDependencyLocator')
+                    .setText("${namespace}.AddonLocator\n", 'UTF-8')
+        }
+    }
+
+    def bootstrap = sourceSets.create('hpsBootstrap') {
+        java.setSrcDirs([generated.map { it.dir('java') }])
+        resources.setSrcDirs([generated.map { it.dir('resources') }])
+        compileClasspath = configurations.compileClasspath
+    }
+    tasks.named(bootstrap.compileJavaTaskName) {
+        dependsOn generate
+        options.encoding = 'UTF-8'
+    }
+    tasks.named(bootstrap.processResourcesTaskName) { dependsOn generate }
+    def game = tasks.named('jar', Jar) {
+        destinationDirectory = layout.buildDirectory.dir('internal')
+    }
+    def bundled = tasks.register('hpsCompatJar', Jar) {
+        dependsOn bootstrap.classesTaskName
+        archiveBaseName = "${addonId}-${project.minecraft_version}-neoforge"
+        manifest { attributes('Automatic-Module-Name': namespace) }
+        from bootstrap.output
+        from(game.flatMap { it.archiveFile }) {
+            into "META-INF/hpslib/${addonId}"
+            rename { 'game.jar' }
+        }
+    }
+    tasks.named('assemble') { dependsOn bundled }
+}
