@@ -38,6 +38,10 @@ public abstract class DependencyBootstrap implements IDependencyLocator {
         this.dependencies = Set.copyOf(dependencies);
     }
 
+    protected boolean hasSelectedArchive() {
+        return false;
+    }
+
     @Override
     public void scanMods(List<IModFile> candidates, IDiscoveryPipeline pipeline) {
         ModFile match = null;
@@ -62,7 +66,7 @@ public abstract class DependencyBootstrap implements IDependencyLocator {
                 }
             }
         }
-        if (match == null || required.isEmpty()) return;
+        if ((match == null || required.isEmpty()) && !hasSelectedArchive()) return;
 
         // 先验证附属游戏包，缺包或打包错误时保留原始依赖检查。
         try {
@@ -73,6 +77,7 @@ public abstract class DependencyBootstrap implements IDependencyLocator {
             if (!pipeline.addModFile(game)) throw new IOException("Rejected embedded game module " + owner);
             required.removeAll(present);
             if (required.isEmpty()) {
+                if (target.isEmpty() || match == null) return;
                 LOGGER.info("[{}] Dependencies already present for {}, keeping original checks", owner, target);
             } else {
                 installParser(match, Set.copyOf(required));
