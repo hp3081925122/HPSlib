@@ -19,23 +19,26 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** 只在附属的发现层使用。每个附属由构建脚本分配独立的包和资源路径。 */
-public abstract class DependencyBootstrap extends AbstractJarFileDependencyLocator {
+/** 由运行时按附属建立独立定位器，嵌入游戏包由附属自身的模块提供。 */
+public final class DependencyBootstrap extends AbstractJarFileDependencyLocator {
     private static final Logger LOGGER = LogUtils.getLogger();
     private final String owner;
     private final String target;
     private final String marker;
     private final Set<String> dependencies;
 
-    protected DependencyBootstrap(String owner, String target, String marker, Set<String> dependencies) {
-        this.owner = owner;
-        this.target = target;
-        this.marker = marker;
-        this.dependencies = Set.copyOf(dependencies);
+    private final Class<?> anchor;
+
+    DependencyBootstrap(Class<?> anchor, RuntimeProvider.Config config) {
+        this.anchor = anchor;
+        this.owner = config.owner();
+        this.target = config.target();
+        this.marker = config.marker();
+        this.dependencies = config.dependencies();
     }
 
-    protected boolean hasSelectedArchive() {
-        return false;
+    private boolean hasSelectedArchive() {
+        return Boolean.getBoolean(RuntimeProvider.KEY + owner);
     }
 
     @Override
@@ -89,6 +92,7 @@ public abstract class DependencyBootstrap extends AbstractJarFileDependencyLocat
             }
             return List.of(game.file());
         } catch (ReflectiveOperationException | IOException | URISyntaxException | RuntimeException failure) {
+            if (hasSelectedArchive()) throw new IllegalStateException("Cannot load selected add-on " + owner, failure);
             LOGGER.error("[{}] Cannot prepare dependency compatibility for {}, keeping original checks", owner, target, failure);
             return List.of();
         }
@@ -96,7 +100,7 @@ public abstract class DependencyBootstrap extends AbstractJarFileDependencyLocat
 
     private Path openGameModule() throws IOException, URISyntaxException {
         String path = "/META-INF/hpslib/" + owner + "/game.jar";
-        var resource = getClass().getResource(path);
+        var resource = anchor.getResource(path);
         if (resource == null) throw new IOException("Missing " + path);
         var file = Path.of(resource.toURI());
         var id = new URI("jij:" + file.toAbsolutePath().toUri().getRawSchemeSpecificPart()).normalize();

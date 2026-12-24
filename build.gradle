@@ -202,10 +202,13 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
-// 仅附带供开发者提取的源文件，避免服务在普通玩家环境被发现。
+// 普通游戏层不暴露加载器实现。只有安装了新协议附属才会加载这些类。
 tasks.named('jar', Jar) {
+    into('META-INF/hpslib/runtime/v1/1.20.1-forge') {
+        from sourceSets.dependencyBootstrap.output
+    }
     into('META-INF/hpslib/dependency-bootstrap') {
         from('dependency-bootstrap.gradle', 'DependencyBootstrap.md')
-        from('src/dependencyBootstrap/java') { into 'src/dependencyBootstrap/java' }
+        from('src/runtimeBridge/java') { into 'src/runtimeBridge/java' }
     }
 }
