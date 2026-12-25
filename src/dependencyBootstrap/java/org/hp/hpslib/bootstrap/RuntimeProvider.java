@@ -21,22 +21,21 @@ public final class RuntimeProvider {
     private RuntimeProvider() {}
 
     public static Object[] connect(Class<?> anchor) throws IOException {
-        // 26.x 的早期服务共享类加载器，同名资源的第一项可能来自另一附属。
-        var entries = anchor.getClassLoader().getResources(RULES);
-        while (entries.hasMoreElements()) {
-            try (var input = entries.nextElement().openStream()) {
-                var config = parse(input);
-                if (!anchor.getName().equals(config.namespace() + ".RuntimeLink")) continue;
-                if (anchor.getResource("/" + config.game()) == null) throw new IOException("Missing game module " + config.owner());
-                return new Object[]{new ModExclusionBootstrap(config.owner()), new DependencyBootstrap(anchor, config)};
-            }
+        try (var input = anchor.getResourceAsStream("/" + RULES)) {
+            var config = parse(input);
+            if (!anchor.getName().equals(config.namespace() + ".RuntimeLink") ||
+                    anchor.getResource("/" + config.game()) == null) throw new IOException("Invalid add-on " + config.owner());
+            return new Object[]{new ModExclusionBootstrap(config.owner()), new DependencyBootstrap(anchor, config)};
         }
-        throw new IOException("No matching HPSlib rules for " + anchor.getName());
     }
 
-    record Config(String owner, String target, String marker, Set<String> dependencies, List<ModExclusionBootstrap.Rule> rules) {
+    record Config(String owner, String ownerDisplayName, String target, String marker, Set<String> dependencies,
+                  List<ModExclusionBootstrap.Rule> rules) {
         String namespace() { return "org.hp.hpslib.bootstrap.addon_" + owner; }
         String game() { return "META-INF/hpslib/" + owner + "/game.jar"; }
+        Config withOwnerDisplayName(String displayName) {
+            return new Config(owner, displayName, target, marker, dependencies, rules);
+        }
     }
 
     static Config read(JarFile jar) throws IOException {
@@ -52,6 +51,10 @@ public final class RuntimeProvider {
                     || jar.getEntry(locator.replace('.', '/') + ".class") == null
                     || jar.getEntry(config.game()) == null) throw new IOException("Incomplete HPSlib add-on " + config.owner());
         }
+        if (config.ownerDisplayName().isEmpty()) {
+            String embedded = ArchiveDiagnostic.readEmbeddedDisplayName(jar, config.game(), config.owner());
+            if (!embedded.isEmpty()) config = config.withOwnerDisplayName(embedded);
+        }
         return config;
     }
 
@@ -65,6 +68,7 @@ public final class RuntimeProvider {
         Properties p = new Properties();
         p.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
         String owner = id(p.getProperty("owner", ""));
+        String ownerDisplayName = ArchiveDiagnostic.clean(p.getProperty("ownerDisplayName", ""), 96);
         String target = p.getProperty("target", "");
         String marker = p.getProperty("marker", "");
         Set<String> dependencies = new HashSet<>();
@@ -83,9 +87,10 @@ public final class RuntimeProvider {
                     (!r[4].isEmpty() && id(r[4]).equals(r[0])) || !Set.of("true","false").contains(r[5])) {
                 throw new IOException("Invalid archive rule " + owner + "/" + i);
             }
-            rules.add(new ModExclusionBootstrap.Rule(r[0], r[1], r[2], r[3], r[4], Boolean.parseBoolean(r[5]), r[6]));
+            rules.add(new ModExclusionBootstrap.Rule(r[0], r[1], r[2], r[3], r[4], Boolean.parseBoolean(r[5]), r[6],
+                    ArchiveDiagnostic.Info.read(p, i, r)));
         }
         if (rules.isEmpty() && dependencies.isEmpty()) throw new IOException("No rules for " + owner);
-        return new Config(owner, target, marker, Set.copyOf(dependencies), List.copyOf(rules));
+        return new Config(owner, ownerDisplayName, target, marker, Set.copyOf(dependencies), List.copyOf(rules));
     }
 }
