@@ -11,6 +11,7 @@ import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
 import org.apache.maven.artifact.versioning.VersionRange;
 import org.slf4j.Logger;
 
+import org.hp.hpslib.bootstrap.ArchiveDiagnostic.Problem;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -31,12 +32,14 @@ import java.util.jar.JarFile;
 public final class ModExclusionBootstrap extends AbstractJarFileModLocator {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final String TOML = "META-INF/mods.toml";
+    static final String FAILURE = RuntimeProvider.KEY + "!archiveError";
+    static final String ERROR_SEP = "\u001E";
     private final String owner;
 
     record Rule(String target, String marker, String versionRange, String sha256,
-                          String whenPresent, boolean exclude, String requiredFile) {}
+                          String whenPresent, boolean exclude, String requiredFile, ArchiveDiagnostic.Info info) {}
 
-    private record Candidate(Path file, String version, boolean protectedJar) {}
+    record Candidate(Path file, String version, String displayName, boolean protectedJar) {}
 
     ModExclusionBootstrap(String owner) {
         this.owner = owner;
@@ -79,16 +82,19 @@ public final class ModExclusionBootstrap extends AbstractJarFileModLocator {
     // 不同附属的服务由不同模块加载。只共享字符串形式的选择结果，不跨加载器传递对象。
     private void discover(Exclude exclude) {
         synchronized (System.getProperties()) {
-            if (System.getProperty(RuntimeProvider.KEY + owner) != null) return;
+            if (System.getProperty(FAILURE) != null || System.getProperty(RuntimeProvider.KEY + owner) != null) return;
             try {
-                discoverAll(exclude);
+                List<String> errors = discoverAll(exclude);
+                if (!errors.isEmpty()) {
+                    System.setProperty(FAILURE, String.join(ERROR_SEP, errors));
+                }
             } catch (Exception failure) {
                 throw new IllegalStateException("HPSlib compatibility discovery failed: " + failure.getMessage(), failure);
             }
         }
     }
 
-    private void discoverAll(Exclude exclude) throws Exception {
+    private List<String> discoverAll(Exclude exclude) throws Exception {
         List<Path> jars;
         try (var paths = Files.list(FMLPaths.MODSDIR.get())) {
             jars = paths.filter(p -> p.getFileName().toString().endsWith(".jar"))
@@ -120,26 +126,30 @@ public final class ModExclusionBootstrap extends AbstractJarFileModLocator {
             if (dependents.containsKey(id)) throw new IOException("Conflicting HPSlib rules for " + id
                     + " from " + exclusive.get(id) + " and " + dependents.get(id));
         }
-        LOGGER.info("HPSlib runtime 1.11.0 shared discovery for {}", owners);
+        LOGGER.info("HPSlib runtime 1.12.0 shared discovery for {}", owners);
         Map<String, List<Candidate>> index = new HashMap<>();
         if (!wanted.isEmpty()) for (Path path : jars) inspect(path, wanted, index);
+        var errors = new ArrayList<String>();
         var choices = new java.util.LinkedHashMap<Selection, Path>();
         for (var config : configs) {
             for (var rule : config.rules()) {
                 System.clearProperty(key(config.owner(), rule));
                 var candidates = index.getOrDefault(rule.target(), List.of());
-                boolean valid = candidates.size() == 1 && !candidates.get(0).protectedJar()
-                        && (rule.whenPresent().isEmpty() || index.containsKey(rule.whenPresent()))
-                        && matches(rule, candidates.get(0));
-                if (!rule.requiredFile().isEmpty() && (!valid ||
-                        !rule.requiredFile().equals(candidates.get(0).file().getFileName().toString()))) {
-                    throw new IOException(config.owner() + " requires exactly one unmodified mods/" + rule.requiredFile()
-                            + ". Remove duplicates and restore the original filename.");
-                }
-                if (valid) choices.put(new Selection(config.owner(), rule), candidates.get(0).file());
-                else if (!candidates.isEmpty()) LOGGER.info("[{}] Skipped protected, ambiguous or unmatched archive {}", config.owner(), rule.target());
+                Problem problem = check(rule, candidates, index);
+                if (problem != null && !rule.requiredFile().isEmpty()) {
+                    boolean zh = ArchiveDiagnostic.chinese(FMLPaths.MODSDIR.get().resolveSibling("options.txt"));
+                    String english = ArchiveDiagnostic.message(config.owner(), config.ownerDisplayName(), rule, candidates, problem, false);
+                    LOGGER.error("[HPSlib/{}] {}", problem, ArchiveDiagnostic.stripFormatting(english).replace('\n', ' '));
+                    errors.add(zh
+                            ? ArchiveDiagnostic.message(config.owner(), config.ownerDisplayName(), rule, candidates, problem, true)
+                            : english);
+                } else if (problem == null) {
+                    choices.put(new Selection(config.owner(), rule), candidates.get(0).file());
+                } else if (!candidates.isEmpty()) LOGGER.info("[{}] Skipped protected, ambiguous or unmatched archive {}", config.owner(), rule.target());
             }
         }
+        // 全部必需项有效后才交付路径，避免部分附属先行加载。
+        if (!errors.isEmpty()) return errors;
         Set<String> active = new HashSet<>();
         for (var entry : choices.entrySet()) {
             var selection = entry.getKey();
@@ -153,6 +163,7 @@ public final class ModExclusionBootstrap extends AbstractJarFileModLocator {
                     rule.exclude() ? "Excluded" : "Selected", rule.target(), file.getFileName());
         }
         for (String name : owners) System.setProperty(RuntimeProvider.KEY + name, Boolean.toString(active.contains(name)));
+        return List.of();
     }
 
     private record Selection(String owner, Rule rule) {}
@@ -190,23 +201,44 @@ public final class ModExclusionBootstrap extends AbstractJarFileModLocator {
                 if ("${file.jarVersion}".equals(version) && manifest != null) {
                     version = manifest.getMainAttributes().getValue("Implementation-Version");
                 }
-                index.computeIfAbsent(id, ignored -> new ArrayList<>()).add(new Candidate(file, version, protectedJar));
+                String displayName = mod.getOrElse("displayName", "");
+                index.computeIfAbsent(id, ignored -> new ArrayList<>()).add(new Candidate(file, version, displayName, protectedJar));
             }
         } catch (IOException | RuntimeException failure) {
             LOGGER.debug("Skipping unreadable archive {}", file, failure);
         }
     }
 
-    private static boolean matches(Rule rule, Candidate candidate) throws Exception {
+    private static Problem check(Rule rule, List<Candidate> candidates, Map<String, List<Candidate>> index) throws Exception {
+        if (candidates.isEmpty()) {
+            if (!rule.requiredFile().isEmpty() && Files.exists(FMLPaths.MODSDIR.get().resolve(rule.requiredFile()), LinkOption.NOFOLLOW_LINKS)) {
+                return Problem.INVALID;
+            }
+            return Problem.MISSING;
+        }
+        if (candidates.size() > 1) return Problem.DUPLICATE;
+        if (!rule.whenPresent().isEmpty() && !index.containsKey(rule.whenPresent())) return Problem.MISSING;
+        var candidate = candidates.get(0);
+        if (candidate.protectedJar()) return Problem.PROTECTED;
+        try {
+            return verify(rule, candidate);
+        } catch (IOException failure) {
+            if (rule.requiredFile().isEmpty()) throw failure;
+            LOGGER.debug("Cannot verify original archive {}", candidate.file(), failure);
+            return Problem.UNREADABLE;
+        }
+    }
+
+    private static Problem verify(Rule rule, Candidate candidate) throws Exception {
         if (!rule.versionRange().isEmpty()) {
             String version = candidate.version();
-            if (version == null || version.isBlank() || version.contains("${")) return false;
+            if (version == null || version.isBlank() || version.contains("${")) return Problem.VERSION;
             var range = VersionRange.createFromVersionSpec(rule.versionRange());
-            if (!range.containsVersion(new DefaultArtifactVersion(version))) return false;
+            if (!range.containsVersion(new DefaultArtifactVersion(version))) return Problem.VERSION;
         }
         if (!rule.marker().isEmpty()) {
             try (JarFile jar = new JarFile(candidate.file().toFile(), false)) {
-                if (jar.getEntry(rule.marker()) == null) return false;
+                if (jar.getEntry(rule.marker()) == null) return Problem.MARKER;
             }
         }
         if (!rule.sha256().isEmpty()) {
@@ -214,8 +246,17 @@ public final class ModExclusionBootstrap extends AbstractJarFileModLocator {
             try (var stream = new DigestInputStream(Files.newInputStream(candidate.file()), digest)) {
                 stream.transferTo(java.io.OutputStream.nullOutputStream());
             }
-            return rule.sha256().equalsIgnoreCase(HexFormat.of().formatHex(digest.digest()));
+            if (!rule.sha256().equalsIgnoreCase(HexFormat.of().formatHex(digest.digest()))) {
+                String declared = rule.info().version();
+                String actual = candidate.version();
+                if (rule.versionRange().isEmpty() && !declared.isBlank() && actual != null && !actual.isBlank()
+                        && !actual.contains("$") && !declared.equals(actual)) return Problem.VERSION;
+                return Problem.HASH;
+            }
         }
-        return true;
+        if (!rule.requiredFile().isEmpty() && !rule.requiredFile().equals(candidate.file().getFileName().toString())) {
+            return Problem.NAME;
+        }
+        return null;
     }
 }

@@ -29,9 +29,13 @@ public final class RuntimeProvider {
         }
     }
 
-    record Config(String owner, String target, String marker, Set<String> dependencies, List<ModExclusionBootstrap.Rule> rules) {
+    record Config(String owner, String ownerDisplayName, String target, String marker, Set<String> dependencies,
+                  List<ModExclusionBootstrap.Rule> rules) {
         String namespace() { return "org.hp.hpslib.bootstrap.addon_" + owner; }
         String game() { return "META-INF/hpslib/" + owner + "/game.jar"; }
+        Config withOwnerDisplayName(String displayName) {
+            return new Config(owner, displayName, target, marker, dependencies, rules);
+        }
     }
 
     static Config read(JarFile jar) throws IOException {
@@ -47,6 +51,10 @@ public final class RuntimeProvider {
                     || jar.getEntry(locator.replace('.', '/') + ".class") == null
                     || jar.getEntry(config.game()) == null) throw new IOException("Incomplete HPSlib add-on " + config.owner());
         }
+        if (config.ownerDisplayName().isEmpty()) {
+            String embedded = ArchiveDiagnostic.readEmbeddedDisplayName(jar, config.game(), config.owner());
+            if (!embedded.isEmpty()) config = config.withOwnerDisplayName(embedded);
+        }
         return config;
     }
 
@@ -60,6 +68,7 @@ public final class RuntimeProvider {
         Properties p = new Properties();
         p.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
         String owner = id(p.getProperty("owner", ""));
+        String ownerDisplayName = ArchiveDiagnostic.clean(p.getProperty("ownerDisplayName", ""), 96);
         String target = p.getProperty("target", "");
         String marker = p.getProperty("marker", "");
         Set<String> dependencies = new HashSet<>();
@@ -78,9 +87,10 @@ public final class RuntimeProvider {
                     (!r[4].isEmpty() && id(r[4]).equals(r[0])) || !Set.of("true","false").contains(r[5])) {
                 throw new IOException("Invalid archive rule " + owner + "/" + i);
             }
-            rules.add(new ModExclusionBootstrap.Rule(r[0], r[1], r[2], r[3], r[4], Boolean.parseBoolean(r[5]), r[6]));
+            rules.add(new ModExclusionBootstrap.Rule(r[0], r[1], r[2], r[3], r[4], Boolean.parseBoolean(r[5]), r[6],
+                    ArchiveDiagnostic.Info.read(p, i, r)));
         }
         if (rules.isEmpty() && dependencies.isEmpty()) throw new IOException("No rules for " + owner);
-        return new Config(owner, target, marker, Set.copyOf(dependencies), List.copyOf(rules));
+        return new Config(owner, ownerDisplayName, target, marker, Set.copyOf(dependencies), List.copyOf(rules));
     }
 }

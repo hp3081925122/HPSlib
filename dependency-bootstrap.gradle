@@ -17,10 +17,15 @@ def setup = {
     if (!validId(addonId)) throw new GradleException('非法附属 ID')
     configured = true
     def namespace = "org.hp.hpslib.bootstrap.addon_${addonId}"
+    def rawOwnerName = project.hasProperty('mod_name') ? project.mod_name.toString() : addonId
+    def ownerDisplayName = rawOwnerName.replaceAll(/[\p{Cntrl}\p{Cf}§\\"]/, '').strip()
+    if (ownerDisplayName.isEmpty()) ownerDisplayName = addonId
+    if (ownerDisplayName.length() > 96) ownerDisplayName = ownerDisplayName.substring(0, 96).strip()
     def generated = layout.buildDirectory.dir("generated/hpsRuntimeBridge/${addonId}")
     def generate = tasks.register('generateHpsDependencyBootstrap') {
         inputs.dir(templates)
         inputs.property('addonId', addonId)
+        inputs.property('ownerDisplayName', ownerDisplayName)
         inputs.property('dependency', providers.provider { dependency.toString() })
         inputs.property('archives', providers.provider { archiveRules.toString() })
         outputs.dir(generated)
@@ -33,14 +38,20 @@ def setup = {
             ['RuntimeLink', 'ArchiveLocator', 'AddonLocator'].each { name ->
                 def text = new File(templates, name + '.java').getText('UTF-8')
                 new File(source, name + '.java').setText(text.replace('package org.hp.hpslib.bridge;', "package ${namespace};")
-                        .replace('__OWNER__', addonId), 'UTF-8')
+                        .replace('__OWNER__', addonId)
+                        .replace('__OWNER_NAME__', ownerDisplayName)
+                        .replace('__MIN_VERSION__', '1.11.0'), 'UTF-8')
             }
             new File(services, 'net.minecraftforge.forgespi.locating.IModLocator').setText("${namespace}.ArchiveLocator\n", 'UTF-8')
             new File(services, 'net.minecraftforge.forgespi.locating.IDependencyLocator').setText("${namespace}.AddonLocator\n", 'UTF-8')
-            def lines = ["owner=${addonId}", "target=${dependency.target ?: ''}", "marker=${dependency.marker ?: ''}",
+            def lines = ["owner=${addonId}", "ownerDisplayName=${ownerDisplayName}", "target=${dependency.target ?: ''}", "marker=${dependency.marker ?: ''}",
                          "dependencies=${(dependency.dependencies ?: []).join(',')}", "count=${archiveRules.size()}"]
             archiveRules.eachWithIndex { r, i ->
                 lines.add("rule.${i}=" + [r.target, r.marker, r.versionRange, r.sha256, r.whenPresent, r.exclude, r.requiredFile].join('|'))
+                // 独立属性兼容原有七字段协议，旧运行时会忽略展示信息。
+                ['displayName', 'requiredVersion', 'downloadUrl'].each { field ->
+                    if (r[field]) lines.add("rule.${i}.${field}=" + r[field])
+                }
             }
             rules.setText(lines.join('\n') + '\n', 'UTF-8')
         }
@@ -87,8 +98,21 @@ ext.hpsDependencyBootstrap = { Map rule ->
 }
 
 def registerArchive = { Map options, boolean exclude ->
-    def r = [marker:'', versionRange:'', sha256:'', whenPresent:'', requiredFile:''] + options
-    if ((options.keySet() - ['target', 'marker', 'versionRange', 'sha256', 'whenPresent', 'requiredFile']) ||
+    def r = [marker:'', versionRange:'', sha256:'', whenPresent:'', requiredFile:'', displayName:'', requiredVersion:'', downloadUrl:''] + options
+    [displayName:96, requiredVersion:64, downloadUrl:512].each { key, limit ->
+        def value = r[key]
+        if (!(value instanceof String) || value.length() > limit || value != value.strip() ||
+                value.find(/[\p{Cntrl}\p{Cf}§\\]/) || (value && !r.requiredFile)) {
+            throw new GradleException("请检查必需原包的显示字段 $key")
+        }
+    }
+    if (r.downloadUrl) {
+        def uri = new URI(r.downloadUrl)
+        if (!'https'.equalsIgnoreCase(uri.scheme) || !uri.host || uri.userInfo != null) {
+            throw new GradleException('原包下载链接应为未附带身份信息的 HTTPS 地址')
+        }
+    }
+    if ((options.keySet() - ['target', 'marker', 'versionRange', 'sha256', 'whenPresent', 'requiredFile', 'displayName', 'requiredVersion', 'downloadUrl']) ||
             !validId(r.target) || r.target == addonId || archiveRules.any { it.target == r.target } ||
             (exclude && r.target == dependency.target) ||
             (r.requiredFile != '' && (!(r.requiredFile instanceof String) ||

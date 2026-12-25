@@ -1,6 +1,7 @@
 package org.hp.hpslib.bootstrap;
 
 import com.mojang.logging.LogUtils;
+import net.minecraftforge.fml.loading.EarlyLoadingException;
 import net.minecraftforge.fml.loading.moddiscovery.AbstractJarFileDependencyLocator;
 import net.minecraftforge.fml.loading.moddiscovery.ModFile;
 import net.minecraftforge.forgespi.language.IModFileInfo;
@@ -52,6 +53,21 @@ public final class DependencyBootstrap extends AbstractJarFileDependencyLocator 
 
     @Override
     public List<IModFile> scanMods(Iterable<IModFile> candidates) {
+        // Forge 在依赖扫描阶段才收集 EarlyLoadingException。按每条缺失原包独立生成错误卡片，不同附属之间只报告一次。
+        String error = System.getProperty(ModExclusionBootstrap.FAILURE);
+        if (error != null) {
+            if (System.setProperty(ModExclusionBootstrap.FAILURE + ".reported", "true") != null) return List.of();
+            String[] items = error.split(ModExclusionBootstrap.ERROR_SEP);
+            List<EarlyLoadingException.ExceptionData> data = java.util.Arrays.stream(items)
+                    .filter(s -> !s.isEmpty())
+                    .map(item -> new EarlyLoadingException.ExceptionData("{3}", item))
+                    .toList();
+            String summary = java.util.Arrays.stream(items)
+                    .filter(s -> !s.isEmpty())
+                    .map(item -> ArchiveDiagnostic.stripFormatting(item).replace('\n', ' '))
+                    .collect(java.util.stream.Collectors.joining(" | "));
+            throw new EarlyLoadingException("HPSlib: " + summary, null, data);
+        }
         ModFile match = null;
         Set<String> present = new HashSet<>();
         Set<String> required = new HashSet<>();
