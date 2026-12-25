@@ -47,6 +47,7 @@ public final class DependencyBootstrap implements IDependencyLocator {
 
     @Override
     public void scanMods(List<IModFile> candidates, IDiscoveryPipeline pipeline) {
+        if (System.getProperty(ModExclusionBootstrap.FAILURE) != null) return;
         IModFile match = null;
         Set<String> present = new HashSet<>();
         Set<String> required = new HashSet<>();
