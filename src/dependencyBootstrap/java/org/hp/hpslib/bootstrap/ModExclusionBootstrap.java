@@ -170,6 +170,20 @@ public final class ModExclusionBootstrap implements IModFileCandidateLocator {
         return "hpslib.original." + owner + "." + rule.target();
     }
 
+    /** 检查 jarjar 清单是否包含实际嵌套包；空数组 {"jars":[]}（如 ForgeGradle 默认生成）视为无嵌套包。 */
+    private static boolean hasNestedJars(JarFile jar) {
+        var entry = jar.getJarEntry("META-INF/jarjar/metadata.json");
+        if (entry == null) return false;
+        if (entry.getSize() > 64 * 1024) return true;
+        try (var stream = jar.getInputStream(entry)) {
+            String compact = new String(stream.readNBytes(64 * 1024), StandardCharsets.UTF_8)
+                    .replaceAll("\\s+", "");
+            return !"{\"jars\":[]}".equals(compact);
+        } catch (IOException failure) {
+            return true;
+        }
+    }
+
     private static void inspect(Path file, Set<String> nativeIds, Set<String> pinned,
                                 Map<String, List<Candidate>> nativeIndex, Map<String, List<Candidate>> legacy) {
         try (JarFile jar = new JarFile(file.toFile(), false)) {
@@ -188,7 +202,7 @@ public final class ModExclusionBootstrap implements IModFileCandidateLocator {
                     .parse(text).get("mods");
             if (mods == null) return;
             var manifest = jar.getManifest();
-            boolean protectedJar = mods.size() != 1 || jar.getEntry("META-INF/jarjar/metadata.json") != null
+            boolean protectedJar = mods.size() != 1 || hasNestedJars(jar)
                     || jar.getEntry("META-INF/coremods.json") != null || jar.getEntry("module-info.class") != null
                     || (manifest != null && manifest.getMainAttributes().getValue("FMLCorePlugin") != null)
                     || jar.stream().anyMatch(e -> !e.isDirectory() && e.getName().startsWith("META-INF/services/"));
