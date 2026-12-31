@@ -83,12 +83,14 @@ public final class RuntimeProvider {
         int count = Integer.parseInt(p.getProperty("count", "0"));
         for (int i = 0; i < count; i++) {
             String[] r = p.getProperty("rule." + i, "").split("\\|", -1);
+            String allowNestedRaw = p.getProperty("rule." + i + ".allowNested", "false");
             if (r.length != 7 || owner.equals(id(r[0])) || !seen.add(r[0]) ||
-                    (!r[4].isEmpty() && id(r[4]).equals(r[0])) || !Set.of("true","false").contains(r[5])) {
+                    (!r[4].isEmpty() && id(r[4]).equals(r[0])) || !Set.of("true","false").contains(r[5]) ||
+                    !Set.of("true","false").contains(allowNestedRaw)) {
                 throw new IOException("Invalid archive rule " + owner + "/" + i);
             }
             rules.add(new ModExclusionBootstrap.Rule(r[0], r[1], r[2], r[3], r[4], Boolean.parseBoolean(r[5]), r[6],
-                    ArchiveDiagnostic.Info.read(p, i, r)));
+                    Boolean.parseBoolean(allowNestedRaw), ArchiveDiagnostic.Info.read(p, i, r)));
         }
         if (rules.isEmpty() && dependencies.isEmpty()) throw new IOException("No rules for " + owner);
         return new Config(owner, ownerDisplayName, target, marker, Set.copyOf(dependencies), List.copyOf(rules));
