@@ -84,7 +84,11 @@ final class RuntimeLink extends ClassLoader {
             }
             try (var jar = new JarFile(found.toFile(), false)) {
                 if (!isHpslib(jar)) throw new FriendlyError(formatError(zh, null, null));
-                if (!provider(jar)) {
+                // 先核对运行时入口和扩展原包支持，避免把库版本过低误报为原包损坏或直接崩溃。
+                var manifest = jar.getManifest();
+                boolean extendedArchiveOk = !"true".equals("__EXTENDED_ARCHIVE__") || (manifest != null
+                        && "true".equals(manifest.getMainAttributes().getValue("HPSlib-Extended-Archive")));
+                if (!provider(jar) || !extendedArchiveOk) {
                     throw new FriendlyError(formatError(zh, readVersion(jar), found.getFileName().toString()));
                 }
                 String prefix = ROOT + "org/hp/hpslib/bootstrap/";

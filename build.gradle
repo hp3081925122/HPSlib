@@ -178,8 +178,9 @@ tasks.named('jar', Jar).configure {
                 'Specification-Version' : '1',
                 'Implementation-Title'  : project.name,
                 'Implementation-Version': project.jar.archiveVersion,
-                'Implementation-Vendor' : project.mod_authors,
-                'MixinConfigs'          : 'hpslib.emi.mixins.json,hpslib.ftbquests.mixins.json,hpslib.tinkers.mixins.json'
+                'Implementation-Vendor'   : project.mod_authors,
+                'HPSlib-Extended-Archive' : 'true',
+                'MixinConfigs'            : 'hpslib.emi.mixins.json,hpslib.ftbquests.mixins.json,hpslib.tinkers.mixins.json'
         ])
     }
     // MixinGradle 已将 reobfJar 挂到 assemble，不在 jar 上提前 finalizedBy，避免 Composite Build 映射冲突。

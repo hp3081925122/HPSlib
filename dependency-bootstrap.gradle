@@ -35,12 +35,14 @@ def setup = {
             def services = new File(root, 'resources/META-INF/services')
             def rules = new File(root, 'resources/META-INF/hpslib/v1/1.20.1-forge/rules.properties')
             [source, services, rules.parentFile].each { it.mkdirs() }
+            def extendedArchive = archiveRules.any { it.allowNested || it.legacy112 || it.legacyNeoForge }
             ['RuntimeLink', 'ArchiveLocator', 'AddonLocator'].each { name ->
                 def text = new File(templates, name + '.java').getText('UTF-8')
                 new File(source, name + '.java').setText(text.replace('package org.hp.hpslib.bridge;', "package ${namespace};")
                         .replace('__OWNER__', addonId)
                         .replace('__OWNER_NAME__', ownerDisplayName)
-                        .replace('__MIN_VERSION__', '1.11.0'), 'UTF-8')
+                        .replace('__EXTENDED_ARCHIVE__', extendedArchive.toString())
+                        .replace('__MIN_VERSION__', extendedArchive ? '1.13.0' : '1.11.0'), 'UTF-8')
             }
             new File(services, 'net.minecraftforge.forgespi.locating.IModLocator').setText("${namespace}.ArchiveLocator\n", 'UTF-8')
             new File(services, 'net.minecraftforge.forgespi.locating.IDependencyLocator').setText("${namespace}.AddonLocator\n", 'UTF-8')
@@ -48,10 +50,11 @@ def setup = {
                          "dependencies=${(dependency.dependencies ?: []).join(',')}", "count=${archiveRules.size()}"]
             archiveRules.eachWithIndex { r, i ->
                 lines.add("rule.${i}=" + [r.target, r.marker, r.versionRange, r.sha256, r.whenPresent, r.exclude, r.requiredFile].join('|'))
-                // 独立属性兼容原有七字段协议，旧运行时会忽略展示信息。
+                // 独立属性兼容原有七字段协议，旧运行时会忽略展示信息与扩展标志。
                 ['displayName', 'requiredVersion', 'downloadUrl'].each { field ->
                     if (r[field]) lines.add("rule.${i}.${field}=" + r[field])
                 }
+                if (r.allowNested) lines.add("rule.${i}.allowNested=true")
             }
             rules.setText(lines.join('\n') + '\n', 'UTF-8')
         }
@@ -98,7 +101,7 @@ ext.hpsDependencyBootstrap = { Map rule ->
 }
 
 def registerArchive = { Map options, boolean exclude ->
-    def r = [marker:'', versionRange:'', sha256:'', whenPresent:'', requiredFile:'', displayName:'', requiredVersion:'', downloadUrl:''] + options
+    def r = [marker:'', versionRange:'', sha256:'', whenPresent:'', requiredFile:'', displayName:'', requiredVersion:'', downloadUrl:'', allowNested:false, legacy112:false, legacyNeoForge:false] + options
     [displayName:96, requiredVersion:64, downloadUrl:512].each { key, limit ->
         def value = r[key]
         if (!(value instanceof String) || value.length() > limit || value != value.strip() ||
@@ -112,9 +115,12 @@ def registerArchive = { Map options, boolean exclude ->
             throw new GradleException('原包下载链接应为未附带身份信息的 HTTPS 地址')
         }
     }
-    if ((options.keySet() - ['target', 'marker', 'versionRange', 'sha256', 'whenPresent', 'requiredFile', 'displayName', 'requiredVersion', 'downloadUrl']) ||
+    if ((options.keySet() - ['target', 'marker', 'versionRange', 'sha256', 'whenPresent', 'requiredFile', 'displayName', 'requiredVersion', 'downloadUrl', 'allowNested', 'legacy112', 'legacyNeoForge']) ||
             !validId(r.target) || r.target == addonId || archiveRules.any { it.target == r.target } ||
             (exclude && r.target == dependency.target) ||
+            !(r.allowNested instanceof Boolean) || (r.allowNested && !r.sha256) ||
+            !(r.legacy112 instanceof Boolean) || (r.legacy112 && !r.sha256) ||
+            !(r.legacyNeoForge instanceof Boolean) || (r.legacyNeoForge && !r.sha256) ||
             (r.requiredFile != '' && (!(r.requiredFile instanceof String) ||
                     !(r.requiredFile ==~ /[a-zA-Z0-9_+ .()\-]+\.jar/) || !r.sha256 || r.whenPresent)) ||
             (r.marker != ''  && !validMarker(r.marker)) ||
