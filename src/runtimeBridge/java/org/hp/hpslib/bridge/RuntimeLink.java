@@ -87,10 +87,13 @@ final class RuntimeLink extends ClassLoader {
             }
             try (var jar = new JarFile(found.toFile(), false)) {
                 if (!isHpslib(jar)) throw new FriendlyError(formatError(zh, null, null));
-                // 先核对运行时入口和旧版清单支持，避免把库版本过低误报为原包损坏或直接崩溃。
-                boolean forgeTomlOk = !"true".equals("__FORGE_TOML__") || (jar.getManifest() != null
-                        && "true".equals(jar.getManifest().getMainAttributes().getValue("HPSlib-Forge-Toml")));
-                if (!provider(jar) || !forgeTomlOk) {
+                // 先核对运行时入口、旧版清单和扩展原包支持，避免把库版本过低误报为原包损坏或直接崩溃。
+                var manifest = jar.getManifest();
+                boolean forgeTomlOk = !"true".equals("__FORGE_TOML__") || (manifest != null
+                        && "true".equals(manifest.getMainAttributes().getValue("HPSlib-Forge-Toml")));
+                boolean extendedArchiveOk = !"true".equals("__EXTENDED_ARCHIVE__") || (manifest != null
+                        && "true".equals(manifest.getMainAttributes().getValue("HPSlib-Extended-Archive")));
+                if (!provider(jar) || !forgeTomlOk || !extendedArchiveOk) {
                     throw new FriendlyError(formatError(zh, readVersion(jar), found.getFileName().toString()));
                 }
                 String prefix = ROOT + "org/hp/hpslib/bootstrap/";
